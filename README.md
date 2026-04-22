@@ -51,6 +51,7 @@ easily connect to an arbitrary number of data sources with pre-defined ingestion
 * GitBook
 * Database (MySQL + PostgreSQL)
 * Fireflies
+* Bitbucket
 
 ## Embeddings support
 
