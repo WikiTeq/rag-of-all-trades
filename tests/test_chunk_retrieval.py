@@ -455,3 +455,18 @@ class TestSimilarityCutoffSchema:
     def test_out_of_range_rejected(self, value):
         with pytest.raises(ValidationError):
             QueryRequest(query="test", similarity_cutoff=value)
+
+
+class TestBuildReferences:
+    def test_extras_exclude_acl_and_reserved_keys(self):
+        node = _DummyNodeWithScore("text")
+        node.node.metadata = {
+            "source_name": "s",
+            "title": "t",
+            "acl": ["bob@example.com"],
+            "author": "alice",
+        }
+
+        refs = RAGQueryEngine.build_references([node])
+
+        assert refs[0]["extras"] == {"author": "alice"}
