@@ -4,6 +4,7 @@ from tasks.box_ingestion import BoxIngestionJob
 from tasks.confluence_ingestion import ConfluenceIngestionJob
 from tasks.database_ingestion import DatabaseIngestionJob
 from tasks.directory_ingestion import DirectoryIngestionJob
+from tasks.discord_ingestion import DiscordIngestionJob
 from tasks.dropbox_ingestion import DropboxIngestionJob
 from tasks.fireflies_ingestion import FirefliesIngestionJob
 from tasks.gitbook_ingestion import GitBookIngestionJob
@@ -66,3 +67,4 @@ IngestionJobFactory.register("gitbook", GitBookIngestionJob)
 IngestionJobFactory.register("database", DatabaseIngestionJob)
 IngestionJobFactory.register("fireflies", FirefliesIngestionJob)
 IngestionJobFactory.register("wikijs", WikiJsIngestionJob)
+IngestionJobFactory.register("discord", DiscordIngestionJob)
