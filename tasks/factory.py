@@ -1,3 +1,4 @@
+from tasks.asana_ingestion import AsanaIngestionJob
 from tasks.base import IngestionJob
 from tasks.bookstack_ingestion import BookStackIngestionJob
 from tasks.box_ingestion import BoxIngestionJob
@@ -70,3 +71,4 @@ IngestionJobFactory.register("fireflies", FirefliesIngestionJob)
 IngestionJobFactory.register("wikijs", WikiJsIngestionJob)
 IngestionJobFactory.register("clickup", ClickUpIngestionJob)
 IngestionJobFactory.register("slab", SlabIngestionJob)
+IngestionJobFactory.register("asana", AsanaIngestionJob)
