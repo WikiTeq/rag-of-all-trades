@@ -8,7 +8,6 @@ from tasks.helper_classes.ingestion_item import IngestionItem
 from utils.graphql import GraphQLError, graphql_request
 from utils.http import RetrySession
 from utils.parse import parse_bool, parse_list, parse_timestamp
-from utils.text import slugify
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +128,8 @@ class WikiJsIngestionJob(IngestionJob):
     # Wiki.js adds a pilcrow anchor link to every rendered heading, e.g. "[¶](#section)"
     _HEADING_ANCHOR = re.compile(r"\[¶\]\(#[^)]*\)\s*")
 
+    _UNSAFE_NAME_CHARS = re.compile(r"[/\x00-\x1f\x7f]+")
+
     _SCOPES_HINT = "The API token needs the read:pages, read:source and manage:pages (or delete:pages) scopes."
 
     @property
@@ -247,8 +248,14 @@ class WikiJsIngestionJob(IngestionJob):
         return content
 
     def get_item_name(self, item: IngestionItem) -> str:
-        title = item.source_ref.get("title", "") or f"wikijs-{item.source_ref.get('id', '')}"
-        return slugify(title, max_len=255)
+        page_id = item.source_ref.get("id", "")
+        title = self._UNSAFE_NAME_CHARS.sub(" ", item.source_ref.get("title", "") or "").strip()
+        if not title:
+            return f"wikijs-{page_id}"
+        # The item name is the dedup key and Wiki.js titles are not unique, so add the page ID.
+        # Truncate the title only, so the length limit cannot cut off the ID.
+        suffix = f" ({page_id})"
+        return f"{title[: 255 - len(suffix)].rstrip()}{suffix}"
 
     def get_extra_metadata(self, item: IngestionItem, content: str, metadata: dict[str, Any]) -> dict[str, Any]:
         data = item.source_ref

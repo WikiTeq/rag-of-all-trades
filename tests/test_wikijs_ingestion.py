@@ -7,7 +7,6 @@ import requests
 from tasks.helper_classes.ingestion_item import IngestionItem
 from tasks.wikijs_ingestion import WikiJsClient, WikiJsIngestionJob
 from utils.graphql import GraphQLError
-from utils.text import slugify
 
 
 def _make_config(**kwargs):
@@ -552,12 +551,27 @@ class TestWikiJsIngestionJob(unittest.TestCase):
         self.assertEqual(content, "")
         self.assertIn("Could not convert", logs.output[0])
 
-    def test_get_item_name_uses_title(self):
-        page = _make_page(42, "/test", "My Page: Intro")
-        item = IngestionItem(id="wikijs:42", source_ref=page)
+    def test_get_item_name_adds_page_id_to_title(self):
+        item = IngestionItem(id="wikijs:42", source_ref=_make_page(42, "/test", "My Page: Intro"))
+        self.assertEqual(self._make_job().get_item_name(item), "My Page: Intro (42)")
+
+    def test_get_item_name_differs_for_pages_with_same_title(self):
+        job = self._make_job()
+        names = [
+            job.get_item_name(IngestionItem(id=f"wikijs:{i}", source_ref=_make_page(i, f"/p{i}", "Home")))
+            for i in (1, 2)
+        ]
+        self.assertEqual(names, ["Home (1)", "Home (2)"])
+
+    def test_get_item_name_keeps_page_id_when_title_is_too_long(self):
+        item = IngestionItem(id="wikijs:12345", source_ref=_make_page(12345, "/test", "x" * 300))
         name = self._make_job().get_item_name(item)
-        self.assertEqual(name, slugify("My Page: Intro", max_len=255))
-        self.assertLessEqual(len(name), 255)
+        self.assertEqual(len(name), 255)
+        self.assertTrue(name.endswith("x (12345)"))
+
+    def test_get_item_name_replaces_slashes_and_control_characters(self):
+        item = IngestionItem(id="wikijs:3", source_ref=_make_page(3, "/test", "CI/CD\n\tguide"))
+        self.assertEqual(self._make_job().get_item_name(item), "CI CD guide (3)")
 
     def test_get_item_name_falls_back_to_id_when_title_is_empty(self):
         item = IngestionItem(id="wikijs:42", source_ref=_make_page(42, "/test", ""))
