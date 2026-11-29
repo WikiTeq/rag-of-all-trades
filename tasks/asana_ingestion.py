@@ -9,6 +9,7 @@ import asana
 
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
+from tasks.helper_classes.ingestion_result import IngestionItemResult, IngestionItemStatus
 from utils.parse import parse_bool, parse_timestamp
 from utils.text import slugify
 
@@ -118,15 +119,20 @@ class AsanaIngestionJob(IngestionJob):
                 )
         logger.info(f"[{self.source_name}] Found {total} task(s)")
 
-    def get_raw_content(self, item: IngestionItem) -> str:
+    def get_raw_content(self, item: IngestionItem) -> IngestionItemResult:
         """Build content from the task title, notes and comments.
 
-        Uses the comments that get_item_checksum() loaded for this task. A failed
-        comments request is logged by the base class and counted as failed. The task
-        is retried on the next run, because nothing is stored for it.
+        Uses the comments that get_item_checksum() loaded for this task. If there are
+        none, it fetches them, and a failed request returns FAIL. The request is
+        counted as failed, nothing is stored and the task is retried on the next run.
+        The content always has the title heading, so SUCCESS is never empty.
         """
         task = item.source_ref
-        comments = self._comments_for(str(task.get("gid")))
+        try:
+            comments = self._comments_for(str(task.get("gid")))
+        except Exception as exc:
+            reason = f"comments request failed ({type(exc).__name__})"
+            return IngestionItemResult(IngestionItemStatus.FAIL, errors=(reason,))
         parts: list[str] = [f"# {task.get('name') or ''}".strip()]
 
         notes = (task.get("notes") or "").strip()
@@ -136,7 +142,7 @@ class AsanaIngestionJob(IngestionJob):
         if comments:
             parts.append(comments)
 
-        return "\n\n".join(parts)
+        return IngestionItemResult(IngestionItemStatus.SUCCESS, "\n\n".join(parts))
 
     def get_item_name(self, item: IngestionItem) -> str:
         """Return a tracker key made of a hash of the source name and item ID, and the task GID.

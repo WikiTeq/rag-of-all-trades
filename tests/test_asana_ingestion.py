@@ -7,6 +7,7 @@ from asana.rest import ApiException
 from tasks.asana_ingestion import AsanaIngestionJob
 from tasks.factory import IngestionJobFactory
 from tasks.helper_classes.ingestion_item import IngestionItem
+from tasks.helper_classes.ingestion_result import IngestionItemResult, IngestionItemStatus
 from tasks.schemas import BaseMetadataSchema
 
 
@@ -61,6 +62,10 @@ def _collect_one(job, task):
     job._tasks_api.get_tasks_for_project.return_value = iter([task])
     (item,) = list(job.list_items())
     return item
+
+
+def _success(text):
+    return IngestionItemResult(IngestionItemStatus.SUCCESS, text)
 
 
 class TestAsanaInit(unittest.TestCase):
@@ -222,9 +227,11 @@ class TestAsanaGetRawContent(unittest.TestCase):
         item = _collect_one(job, _make_task())
         self.assertEqual(
             job.get_raw_content(item),
-            "# Fix login\n\nUsers cannot log in.\n\n## Comments\n\n"
-            "**Bob** (2026-05-02T09:00:00Z):\nLooks bad\n\n"
-            "**Unknown** (2026-05-03T09:00:00Z):\nFixed",
+            _success(
+                "# Fix login\n\nUsers cannot log in.\n\n## Comments\n\n"
+                "**Bob** (2026-05-02T09:00:00Z):\nLooks bad\n\n"
+                "**Unknown** (2026-05-03T09:00:00Z):\nFixed"
+            ),
         )
         job._stories_api.get_stories_for_task.assert_called_once_with(
             "1200000000000001",
@@ -239,7 +246,7 @@ class TestAsanaGetRawContent(unittest.TestCase):
     def test_missing_notes_and_no_comments(self):
         job = _make_job()
         item = _collect_one(job, _make_task(notes=None))
-        self.assertEqual(job.get_raw_content(item), "# Fix login")
+        self.assertEqual(job.get_raw_content(item), _success("# Fix login"))
 
     def test_comments_are_limited_to_max_comments(self):
         job = _make_job(max_comments=3)
@@ -249,8 +256,16 @@ class TestAsanaGetRawContent(unittest.TestCase):
     def test_load_comments_false_skips_comment_requests(self):
         job = _make_job(load_comments="false")
         item = _collect_one(job, _make_task())
-        self.assertEqual(job.get_raw_content(item), "# Fix login\n\nUsers cannot log in.")
+        self.assertEqual(job.get_raw_content(item), _success("# Fix login\n\nUsers cannot log in."))
         job._stories_api.get_stories_for_task.assert_not_called()
+
+    def test_failed_comments_request_returns_fail_result(self):
+        job = _make_job()
+        job._stories_api.get_stories_for_task.side_effect = ApiException(status=500)
+        self.assertEqual(
+            job.get_raw_content(_item(_make_task())),
+            IngestionItemResult(IngestionItemStatus.FAIL, errors=("comments request failed (ApiException)",)),
+        )
 
 
 class TestAsanaGetItemName(unittest.TestCase):
