@@ -22,9 +22,15 @@ Prerequisites:
   in a URL.
 - Ports 8000, 5432 and 6379 free. Stop your normal ROAT stack first.
 
-You do not edit `config.yaml`. `compose.eval.yml` mounts [config.eval.yaml](config.eval.yaml)
-in its place. That file has one source (the sample pages), local `all-mpnet-base-v2` embeddings
-and the `/rephrase` model. To evaluate other settings, edit it, then start again with an empty
+Before the first start, make sure that `config.yaml` exists:
+
+```bash
+[ -f config.yaml ] || cp config.yaml.example config.yaml
+```
+
+If it is missing, Docker creates an empty `config.yaml` that belongs to root. You do not edit the
+file. `compose.eval.yml` mounts [config.eval.yaml](config.eval.yaml) in its place. That file
+has one source (the sample pages), local `all-mpnet-base-v2` embeddings and the `/rephrase` model. To evaluate other settings, edit it, then start again with an empty
 database (see "Clean up").
 
 The commands below use this shorthand, and run the harness with your user ID so that it can
@@ -43,6 +49,10 @@ that chunk to the `/rephrase` model by then.
 
 `compose.dev.yml` builds ROAT from your checkout. Without it, `compose.yml` runs the published
 `latest` image, and the results do not describe your code.
+
+The local build gets the same tag as the published image,
+`ghcr.io/wikiteq/rag-of-all-trades:latest`. To get the published image back, run
+`docker compose -f compose.yml pull`.
 
 ### 1. Start ROAT and ingest the sample pages (once per database)
 
@@ -75,6 +85,8 @@ dc run --rm eval python run_eval.py --limit 1
 
 Other flags: `--top-k`, `--judge-model`, `--source-name`, `--concurrency`, `--rescore`, `--variant-from`.
 Paths for the last two are inside the container, for example `results/run_<timestamp>.json`.
+These two flags do not check sources. They send the questions, chunks and answers in the input
+file to OpenRouter. Use only result files that came from the sample pages.
 
 ### Clean up
 
