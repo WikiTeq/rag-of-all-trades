@@ -110,3 +110,13 @@ def test_changed_corpus_file_stops_the_run(tmp_path):
     dataset = {"corpus": {"pages": [{"file": "page.md", "sha256": "0" * 64}]}}
     with pytest.raises(SystemExit, match="page.md"):
         run_eval.corpus_hashes(dataset, tmp_path)
+
+
+def test_run_with_no_chunks_stops_and_reports_the_collect_error():
+    samples = [{"references": [], "collect_error": "ConnectError: refused"}]
+    with pytest.raises(SystemExit, match="ConnectError"):
+        run_eval.require_chunks(samples)
+
+
+def test_one_sample_with_chunks_is_enough_to_continue():
+    run_eval.require_chunks([{"references": [], "collect_error": "boom"}, {"references": [{}], "collect_error": None}])
