@@ -91,6 +91,9 @@ class RetrySession:
                     time.sleep(wait)
                 continue
 
+            # A response arrived, so an earlier network error must not be raised after the loop.
+            last_exc = None
+
             if resp.status_code == 429:
                 if attempt < self.max_retries:
                     try:
