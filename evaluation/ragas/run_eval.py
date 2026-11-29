@@ -168,6 +168,17 @@ def require_only_source(samples, source_name):
         )
 
 
+def require_chunks(samples):
+    """Stop before judging if no sample got a chunk: ROAT failed or the sample pages are not ingested."""
+    if any(s["references"] for s in samples):
+        return
+    reason = next((s["collect_error"] for s in samples if s["collect_error"]), "no chunks returned")
+    sys.exit(
+        f"Stopped before judging, nothing saved: no sample got any chunks ({reason}). "
+        "Check that ROAT runs and that the ingestion task succeeded."
+    )
+
+
 def corpus_hashes(dataset, corpus_dir):
     """Hash the corpus files and stop if one differs from the frozen snapshot in the dataset."""
     hashes = {}
@@ -269,6 +280,7 @@ async def main():
                 ]
         else:
             collected = [await collect(http, args.roat_url, roat_key, s, args.top_k) for s in samples]
+            require_chunks(collected)
             require_only_source(collected, args.source_name)
             collection = {
                 "timestamp": datetime.now(UTC).isoformat(),
