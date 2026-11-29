@@ -143,16 +143,6 @@ class TestRetrySession(unittest.TestCase):
         self.assertEqual(resp.status_code, 429)
 
     @patch("utils.http.requests.Session")
-    def test_before_request_runs_on_every_attempt(self, MockSession):
-        session = MockSession.return_value
-        session.request.side_effect = [_make_response(500), _make_response(429), _make_response(200)]
-        hook = MagicMock()
-
-        RetrySession(max_retries=3, before_request=hook).get("http://example.com")
-
-        self.assertEqual(hook.call_count, 3)
-
-    @patch("utils.http.requests.Session")
     def test_get_stream_defaults_to_false(self, MockSession):
         session = MockSession.return_value
         session.request.return_value = _make_response(200)
@@ -207,6 +197,100 @@ class TestRetrySession(unittest.TestCase):
             rs.get("http://example.com")
 
         session.close.assert_called_once()
+
+
+class TestRetrySessionRateLimit(unittest.TestCase):
+    """Run the limiter against a fake clock that only ``time.sleep`` and the test advance."""
+
+    def setUp(self):
+        self.now = 0.0
+        self.sleeps: list[float] = []
+        self.sent_at: list[float] = []
+
+        def sleep(seconds):
+            self.sleeps.append(seconds)
+            self.now += seconds
+
+        for patcher in (
+            patch("utils.http.time.monotonic", side_effect=lambda: self.now),
+            patch("utils.http.time.sleep", side_effect=sleep),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        session_patcher = patch("utils.http.requests.Session")
+        self.session = session_patcher.start().return_value
+        self.addCleanup(session_patcher.stop)
+
+    def _script(self, *outcomes):
+        queue = list(outcomes)
+
+        def request(*_args, **_kwargs):
+            self.sent_at.append(self.now)
+            outcome = queue.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        self.session.request.side_effect = request
+
+    def test_get_and_both_post_kinds_share_one_budget(self):
+        self._script(_make_response(200), _make_response(200), _make_response(200))
+        rs = RetrySession(max_requests_per_minute=2)
+
+        rs.get("http://example.com")
+        rs.post("http://example.com", retry=True)
+        rs.post("http://example.com")
+
+        self.assertEqual(self.sent_at, [0.0, 0.0, 60.0])
+
+    def test_single_attempt_post_returns_response_unchanged(self):
+        failed = _make_response(500)
+        self._script(failed)
+
+        resp = RetrySession(max_requests_per_minute=5).post("http://example.com")
+
+        self.assertIs(resp, failed)
+        self.assertEqual(self.session.request.call_count, 1)
+
+    def test_every_retried_attempt_uses_a_slot(self):
+        for first_outcome in (requests.ConnectionError("boom"), _make_response(429), _make_response(500)):
+            with self.subTest(first_outcome=first_outcome):
+                self.now, self.sent_at = 0.0, []
+                self._script(first_outcome, _make_response(200))
+
+                RetrySession(max_retries=1, max_requests_per_minute=1).get("http://example.com")
+
+                self.assertEqual(self.sent_at, [0.0, 60.0])
+
+    def test_slot_that_expires_during_backoff_needs_no_extra_wait(self):
+        self._script(_make_response(429, {"Retry-After": "90"}), _make_response(200))
+
+        RetrySession(max_retries=1, max_requests_per_minute=1).get("http://example.com")
+
+        self.assertEqual(self.sleeps, [90])
+
+    def test_slot_is_free_after_exactly_sixty_seconds(self):
+        self._script(_make_response(200), _make_response(200))
+        rs = RetrySession(max_requests_per_minute=1)
+
+        rs.get("http://example.com")
+        self.now = 60.0
+        rs.get("http://example.com")
+
+        self.assertEqual(self.sleeps, [])
+
+    def test_no_limit_by_default(self):
+        self._script(*[_make_response(200) for _ in range(200)])
+        rs = RetrySession()
+
+        for _ in range(200):
+            rs.get("http://example.com")
+
+        self.assertEqual(self.sleeps, [])
+
+    def test_non_positive_limit_rejected(self):
+        with self.assertRaisesRegex(ValueError, "max_requests_per_minute"):
+            RetrySession(max_requests_per_minute=0)
 
 
 if __name__ == "__main__":

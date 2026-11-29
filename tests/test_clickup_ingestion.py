@@ -312,33 +312,10 @@ class TestClickUpIdentity(unittest.TestCase):
 
 
 class TestClickUpRateLimitAndRetries(unittest.TestCase):
-    def test_session_receives_max_retries_and_throttle_hook(self):
+    def test_session_receives_retry_and_rate_settings(self):
         with patch("tasks.clickup_ingestion.RetrySession") as session_cls:
-            job = ClickUpIngestionJob(_make_config(max_retries=5))
-        session_cls.assert_called_once_with(max_retries=5, before_request=job._throttle)
-
-    def test_throttle_sleeps_when_limit_reached(self):
-        job = _make_job(max_requests_per_minute=2)
-        with (
-            patch("tasks.clickup_ingestion.time.monotonic", side_effect=[0.0, 1.0, 2.0, 61.0]),
-            patch("tasks.clickup_ingestion.time.sleep") as sleep,
-        ):
-            job._throttle()
-            job._throttle()
-            job._throttle()
-
-        sleep.assert_called_once_with(58.0)
-
-    def test_throttle_does_not_sleep_under_limit(self):
-        job = _make_job(max_requests_per_minute=2)
-        with (
-            patch("tasks.clickup_ingestion.time.monotonic", side_effect=[0.0, 70.0, 71.0]),
-            patch("tasks.clickup_ingestion.time.sleep") as sleep,
-        ):
-            for _ in range(3):
-                job._throttle()
-
-        sleep.assert_not_called()
+            ClickUpIngestionJob(_make_config(max_retries=5, max_requests_per_minute=50))
+        session_cls.assert_called_once_with(max_retries=5, max_requests_per_minute=50)
 
     def test_exhausted_rate_limit_raises(self):
         job = _make_job()

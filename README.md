@@ -1173,6 +1173,8 @@ changes for another reason. Threaded replies are not ingested.
 
 The connector keeps requests under `max_requests_per_minute` (default 100, the limit of the Free,
 Unlimited and Business plans) and retries failed or rate-limited requests up to `max_retries` times.
+The limit applies to one source in one ingestion run. Sources or workers that use the same token
+have separate budgets.
 
 Metadata collected per task: `task_id`, `task_name`, `url`, `status`, `list`, `project`, `folder`,
 `space_id`, `tags`, `priority`, `creator`, `assignees`, `date_created`, `date_updated`, `date_closed`,
