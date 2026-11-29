@@ -1,6 +1,4 @@
 import logging
-import time
-from collections import deque
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -74,8 +72,7 @@ class ClickUpIngestionJob(IngestionJob):
         if self.max_requests_per_minute <= 0:
             raise ValueError("max_requests_per_minute must be positive")
 
-        self._request_times: deque[float] = deque()
-        self._session = RetrySession(max_retries=max_retries, before_request=self._throttle)
+        self._session = RetrySession(max_retries=max_retries, max_requests_per_minute=self.max_requests_per_minute)
         self._headers = {"Authorization": self.api_token}
 
         logger.info(
@@ -177,23 +174,10 @@ class ClickUpIngestionJob(IngestionJob):
         return {key: value for key, value in metadata.items() if value is not None}
 
     def _get(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        """GET an API v2 endpoint. Every attempt, retries included, passes through ``_throttle``."""
+        """GET an API v2 endpoint."""
         resp = self._session.get(f"{CLICKUP_API_BASE_URL}/{endpoint}", params=params, headers=self._headers)
         resp.raise_for_status()
         return resp.json()
-
-    def _throttle(self) -> None:
-        """Block until a request fits in the per-minute limit."""
-        now = time.monotonic()
-        while self._request_times and now - self._request_times[0] >= 60:
-            self._request_times.popleft()
-        if len(self._request_times) >= self.max_requests_per_minute:
-            wait = 60 - (now - self._request_times[0])
-            logger.info(f"[{self.source_name}] Rate limit reached, sleeping {wait:.1f}s")
-            time.sleep(max(wait, 0))
-            now = time.monotonic()
-            self._request_times.popleft()
-        self._request_times.append(now)
 
     def _get_comments(self, item: IngestionItem) -> list[dict[str, Any]]:
         """Return all top-level comments of a task, newest first."""
