@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from tasks.clickup_ingestion import ClickUpIngestionJob
+from tasks.clickup_ingestion import ClickUpIngestionJob, ClickUpMetadataSchema
 from tasks.factory import IngestionJobFactory
 from tasks.helper_classes.ingestion_item import IngestionItem
 from tasks.helper_classes.ingestion_result import IngestionItemStatus
@@ -309,6 +309,7 @@ class TestClickUpIdentity(unittest.TestCase):
 
         metadata = job.get_extra_metadata(_item(), "", {})
 
+        self.assertEqual(metadata["title"], "Fix login")
         self.assertEqual(metadata["task_id"], "t1")
         self.assertEqual(metadata["status"], "in progress")
         self.assertEqual(metadata["list"], "Sprint")
@@ -322,6 +323,19 @@ class TestClickUpIdentity(unittest.TestCase):
         self.assertEqual(metadata["date_created"], "2023-11-14T22:13:20+00:00")
         self.assertIn("due_date", metadata)
         self.assertNotIn("date_closed", metadata)
+
+    def test_extra_metadata_keys_belong_to_schema(self):
+        metadata = _make_job().get_extra_metadata(_item(), "", {})
+
+        self.assertLessEqual(set(metadata), set(ClickUpMetadataSchema.model_fields))
+        ClickUpMetadataSchema.model_validate(metadata)
+
+    def test_title_falls_back_to_task_id(self):
+        for name in (None, ""):
+            with self.subTest(name=name):
+                metadata = _make_job().get_extra_metadata(_item(_make_task(name=name)), "", {})
+
+                self.assertEqual(metadata["title"], "t1")
 
     def test_extra_metadata_does_not_use_reserved_keys(self):
         reserved = {"source", "key", "checksum", "version", "format", "source_name", "file_name", "last_modified"}

@@ -1222,7 +1222,7 @@ Unlimited and Business plans) and retries failed or rate-limited requests up to 
 The limit applies to one source in one ingestion run. Sources or workers that use the same token
 have separate budgets.
 
-Metadata collected per task: `task_id`, `task_name`, `url`, `status`, `list`, `project`, `folder`,
+Metadata collected per task: `title` (the task name, shown as the source name), `task_id`, `url`, `status`, `list`, `project`, `folder`,
 `space_id`, `tags`, `priority`, `creator`, `assignees`, `date_created`, `date_updated`, `date_closed`,
 `date_done`, `due_date`, `start_date`.
 

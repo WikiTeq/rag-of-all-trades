@@ -1,7 +1,10 @@
+import builtins
 import logging
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
+
+from pydantic import BaseModel, Field
 
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
@@ -17,6 +20,28 @@ SCOPE_FILTERS = {"space": "space_ids[]", "folder": "project_ids[]", "list": "lis
 TASKS_PAGE_SIZE = 100
 COMMENTS_PAGE_SIZE = 25
 DATE_FIELDS = ("date_created", "date_updated", "date_closed", "date_done", "due_date", "start_date")
+
+
+class ClickUpMetadataSchema(BaseModel):
+    title: str = Field(description="Task name, shown as the source name; the task ID when the task has no name")
+    task_id: str = Field(description="ClickUp task ID")
+    url: str | None = Field(default=None, description="URL of the task in ClickUp")
+    status: str | None = Field(default=None, description="Task status")
+    # The field named "list" hides the built-in type in this class, so lists use builtins.list.
+    list: str | None = Field(default=None, description="Name of the list that holds the task")
+    project: str | None = Field(default=None, description="Project name (the ClickUp API v2 name for a folder)")
+    folder: str | None = Field(default=None, description="Folder name")
+    space_id: str | None = Field(default=None, description="ID of the space that holds the task")
+    tags: builtins.list[str] = Field(description="Tag names")
+    priority: str = Field(description="Priority name, empty when the task has none")
+    creator: str = Field(description="Creator as 'name <email>', empty when unknown")
+    assignees: builtins.list[str] = Field(description="Assignees as 'name <email>'")
+    date_created: str | None = Field(default=None, description="Creation time, ISO 8601 UTC")
+    date_updated: str | None = Field(default=None, description="Last update time, ISO 8601 UTC")
+    date_closed: str | None = Field(default=None, description="Close time, ISO 8601 UTC")
+    date_done: str | None = Field(default=None, description="Done time, ISO 8601 UTC")
+    due_date: str | None = Field(default=None, description="Due date, ISO 8601 UTC")
+    start_date: str | None = Field(default=None, description="Start date, ISO 8601 UTC")
 
 
 class ClickUpIngestionJob(IngestionJob):
@@ -155,26 +180,21 @@ class ClickUpIngestionJob(IngestionJob):
 
     def get_extra_metadata(self, item: IngestionItem, _content: str, _metadata: dict[str, Any]) -> dict[str, Any]:
         task = item.source_ref
-        priority = task.get("priority") or {}
-        metadata: dict[str, Any] = {
-            "task_id": task.get("id"),
-            "task_name": task.get("name"),
-            "url": task.get("url"),
-            "status": (task.get("status") or {}).get("status"),
-            "list": (task.get("list") or {}).get("name"),
-            "project": (task.get("project") or {}).get("name"),
-            "folder": (task.get("folder") or {}).get("name"),
-            "space_id": (task.get("space") or {}).get("id"),
-            "tags": [tag.get("name") for tag in task.get("tags") or [] if tag.get("name")],
-            "priority": priority.get("priority") or "",
-            "creator": self._format_user(task.get("creator")),
-            "assignees": [self._format_user(user) for user in task.get("assignees") or []],
-        }
-        for field in DATE_FIELDS:
-            value = self._format_date(task.get(field))
-            if value:
-                metadata[field] = value
-        return {key: value for key, value in metadata.items() if value is not None}
+        return ClickUpMetadataSchema(
+            title=task.get("name") or task.get("id"),
+            task_id=task.get("id"),
+            url=task.get("url"),
+            status=(task.get("status") or {}).get("status"),
+            list=(task.get("list") or {}).get("name"),
+            project=(task.get("project") or {}).get("name"),
+            folder=(task.get("folder") or {}).get("name"),
+            space_id=(task.get("space") or {}).get("id"),
+            tags=[tag.get("name") for tag in task.get("tags") or [] if tag.get("name")],
+            priority=(task.get("priority") or {}).get("priority") or "",
+            creator=self._format_user(task.get("creator")),
+            assignees=[self._format_user(user) for user in task.get("assignees") or []],
+            **{field: self._format_date(task.get(field)) for field in DATE_FIELDS},
+        ).model_dump(exclude_none=True)
 
     def _get(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         """GET an API v2 endpoint."""
