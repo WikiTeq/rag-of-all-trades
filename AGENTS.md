@@ -54,6 +54,9 @@ python -m unittest
 python -m unittest tests.test_mediawiki_ingestion
 ```
 
+## RAG Evaluation
+Opt-in Ragas harness in `evaluation/ragas/`, run with `compose.eval.yml`. See `evaluation/ragas/README.md`.
+
 ## Migrations
 ```bash
 alembic upgrade head
