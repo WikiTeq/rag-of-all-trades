@@ -134,6 +134,15 @@ class TestRetrySession(unittest.TestCase):
         self.assertEqual(self.mock_sleep.call_count, 1)
 
     @patch("utils.http.requests.Session")
+    def test_final_429_after_network_error_returns_response(self, MockSession):
+        session = MockSession.return_value
+        session.request.side_effect = [requests.ConnectionError("boom"), _make_response(429)]
+
+        resp = RetrySession(max_retries=1).get("http://example.com")
+
+        self.assertEqual(resp.status_code, 429)
+
+    @patch("utils.http.requests.Session")
     def test_before_request_runs_on_every_attempt(self, MockSession):
         session = MockSession.return_value
         session.request.side_effect = [_make_response(500), _make_response(429), _make_response(200)]
