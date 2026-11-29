@@ -6,6 +6,7 @@ import requests
 from tasks.clickup_ingestion import ClickUpIngestionJob
 from tasks.factory import IngestionJobFactory
 from tasks.helper_classes.ingestion_item import IngestionItem
+from tasks.helper_classes.ingestion_result import IngestionItemStatus
 
 
 def _make_config(**overrides):
@@ -186,7 +187,7 @@ class TestClickUpContent(unittest.TestCase):
     def test_content_uses_markdown_description_and_details(self):
         job = _make_job(retrieve_task_comments=False)
 
-        content = job.get_raw_content(_item())
+        content = job.get_raw_content(_item()).result
 
         self.assertIn("# Fix login", content)
         self.assertIn("**markdown** description", content)
@@ -200,14 +201,14 @@ class TestClickUpContent(unittest.TestCase):
     def test_content_falls_back_to_plain_description(self):
         job = _make_job(retrieve_task_comments=False)
 
-        content = job.get_raw_content(_item(_make_task(markdown_description=None)))
+        content = job.get_raw_content(_item(_make_task(markdown_description=None))).result
 
         self.assertIn("plain description", content)
 
     def test_content_tolerates_missing_fields(self):
         job = _make_job(retrieve_task_comments=False)
 
-        content = job.get_raw_content(_item({"id": "t9"}))
+        content = job.get_raw_content(_item({"id": "t9"})).result
 
         self.assertEqual(content, "# t9")
 
@@ -215,7 +216,7 @@ class TestClickUpContent(unittest.TestCase):
         job = _make_job()
         job._session.get.return_value = _response({"comments": [_make_comment("c1", "first comment")]})
 
-        content = job.get_raw_content(_item())
+        content = job.get_raw_content(_item()).result
 
         self.assertIn("## Comments", content)
         self.assertIn("**carol** (2023-11-14T22:15:00+00:00):\nfirst comment", content)
@@ -239,6 +240,36 @@ class TestClickUpContent(unittest.TestCase):
         job.get_raw_content(_item())
 
         self.assertEqual(job._session.get.call_args.args[0], "https://api.clickup.com/api/v2/task/t1/comment")
+
+    def test_successful_fetch_returns_success_status(self):
+        job = _make_job()
+        job._session.get.return_value = _response({"comments": []})
+
+        result = job.get_raw_content(_item())
+
+        self.assertEqual(result.status, IngestionItemStatus.SUCCESS)
+
+    def test_bad_comment_response_returns_fail(self):
+        for payload in ({}, {"comments": None}, {"comments": ["text"]}, []):
+            with self.subTest(payload=payload):
+                job = _make_job()
+                job._session.get.return_value = _response(payload)
+
+                result = job.get_raw_content(_item())
+
+                self.assertEqual(result.status, IngestionItemStatus.FAIL)
+                self.assertEqual(result.errors, ("comments request failed (ValueError)",))
+
+    def test_failure_on_second_comment_page_returns_fail_without_partial_content(self):
+        job = _make_job()
+        page1 = [_make_comment(str(n), date=str(2000 - n)) for n in range(25)]
+        job._session.get.side_effect = [_response({"comments": page1}), _response({}, status=500)]
+
+        result = job.get_raw_content(_item())
+
+        self.assertEqual(result.status, IngestionItemStatus.FAIL)
+        self.assertEqual(result.result, "")
+        self.assertEqual(result.errors, ("comments request failed (HTTPError)",))
 
 
 class TestClickUpIdentity(unittest.TestCase):

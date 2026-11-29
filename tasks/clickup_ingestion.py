@@ -5,6 +5,7 @@ from typing import Any
 
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
+from tasks.helper_classes.ingestion_result import IngestionItemResult, IngestionItemStatus
 from utils.http import RetrySession
 from utils.parse import parse_bool, parse_list
 from utils.text import slugify
@@ -110,8 +111,11 @@ class ClickUpIngestionJob(IngestionJob):
         finally:
             self._session.close()
 
-    def get_raw_content(self, item: IngestionItem) -> str:
-        """Build Markdown content from a ClickUp task."""
+    def get_raw_content(self, item: IngestionItem) -> IngestionItemResult:
+        """Build Markdown content from a ClickUp task.
+
+        Returns ``FAIL`` when the comments cannot be loaded or read, so the task is tried again.
+        """
         task = item.source_ref
         parts: list[str] = [f"# {task.get('name') or task.get('id')}"]
 
@@ -124,16 +128,15 @@ class ClickUpIngestionJob(IngestionJob):
             parts.append(details)
 
         if self.retrieve_task_comments:
-            comments = self._get_comments(item)
+            try:
+                comments = self._format_comments(self._get_comments(item))
+            except Exception as exc:
+                reason = f"comments request failed ({type(exc).__name__})"
+                return IngestionItemResult(IngestionItemStatus.FAIL, errors=(reason,))
             if comments:
-                lines = ["## Comments"]
-                for comment in comments:
-                    author = (comment.get("user") or {}).get("username") or "Unknown"
-                    date = self._format_date(comment.get("date")) or ""
-                    lines.append(f"**{author}** ({date}):\n{comment.get('comment_text') or ''}")
-                parts.append("\n\n".join(lines))
+                parts.append(comments)
 
-        return "\n\n".join(parts)
+        return IngestionItemResult(IngestionItemStatus.SUCCESS, "\n\n".join(parts))
 
     def get_item_name(self, item: IngestionItem) -> str:
         return slugify(f"clickup_task_{item.source_ref.get('id')}")
@@ -180,13 +183,20 @@ class ClickUpIngestionJob(IngestionJob):
         return resp.json()
 
     def _get_comments(self, item: IngestionItem) -> list[dict[str, Any]]:
-        """Return all top-level comments of a task, newest first."""
+        """Return all top-level comments of a task, newest first.
+
+        Raises ``ValueError`` on a response without a list of comments, so that a bad response
+        is not read as a task with no comments.
+        """
         task_id = item.source_ref.get("id")
         comments: list[dict[str, Any]] = []
         seen: set[str] = set()
         params: dict[str, Any] = {}
         while True:
-            page = self._get(f"task/{task_id}/comment", params).get("comments") or []
+            data = self._get(f"task/{task_id}/comment", params)
+            page = data.get("comments") if isinstance(data, dict) else None
+            if not isinstance(page, list) or not all(isinstance(comment, dict) for comment in page):
+                raise ValueError("unexpected comment response")
             new = [c for c in page if str(c.get("id")) not in seen]
             seen.update(str(c.get("id")) for c in new)
             comments.extend(new)
@@ -195,6 +205,17 @@ class ClickUpIngestionJob(IngestionJob):
             params = {"start": page[-1].get("date"), "start_id": page[-1].get("id")}
 
         return comments
+
+    @staticmethod
+    def _format_comments(comments: list[dict[str, Any]]) -> str:
+        if not comments:
+            return ""
+        lines = ["## Comments"]
+        for comment in comments:
+            author = (comment.get("user") or {}).get("username") or "Unknown"
+            date = ClickUpIngestionJob._format_date(comment.get("date")) or ""
+            lines.append(f"**{author}** ({date}):\n{comment.get('comment_text') or ''}")
+        return "\n\n".join(lines)
 
     @staticmethod
     def _ms_to_datetime(value: Any) -> datetime | None:
