@@ -3,7 +3,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from tasks.helper_classes.ingestion_item import IngestionItem
-from tasks.pipedrive_ingestion import PipedriveIngestionJob
+from tasks.pipedrive_ingestion import PipedriveIngestionJob, PipedriveMetadataSchema
+from tasks.schemas import BaseMetadataSchema
 
 
 def _make_config(**overrides):
@@ -265,8 +266,6 @@ class TestPipedriveGetDocumentMetadata(unittest.TestCase):
 
     def test_extra_metadata_conforms_to_schema(self):
         """Core extra metadata must validate against PipedriveMetadataSchema."""
-        from tasks.schemas import BaseMetadataSchema, PipedriveMetadataSchema
-
         job = _make_job()
         item = IngestionItem(
             id="pipedrive:deals:388",

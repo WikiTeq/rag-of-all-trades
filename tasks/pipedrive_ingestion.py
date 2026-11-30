@@ -6,17 +6,27 @@ from typing import Any
 
 # Third-party imports
 import requests
+from pydantic import BaseModel, Field
 
 # Local imports
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
-from tasks.schemas import PipedriveMetadataSchema
 from utils.cache import CachedResolver
 from utils.http import RetrySession
 from utils.parse import parse_timestamp
 from utils.text import html_to_markdown, slugify
 
 logger = logging.getLogger(__name__)
+
+
+class PipedriveMetadataSchema(BaseModel):
+    entity_type: str = Field(description="Pipedrive entity type, e.g. deals or persons")
+    pipedrive_id: str = Field(description="Pipedrive record ID as a string")
+    title: str = Field(description="Human-readable record title")
+    url: str = Field(description="Pipedrive app URL of the record")
+    add_time: str = Field(description="ISO timestamp when the record was created")
+    update_time: str = Field(description="ISO timestamp when the record was last updated")
+
 
 _MARKDOWN_LEADER_RE = re.compile(r"^[#*\->`~\s]+")
 
