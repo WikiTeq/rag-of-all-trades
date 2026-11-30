@@ -7,6 +7,7 @@ from dropbox import Dropbox
 from dropbox.exceptions import ApiError, AuthError, HttpError
 from dropbox.files import FileMetadata, ListFolderResult
 from markitdown import MarkItDown, MarkItDownException
+from pydantic import BaseModel, Field
 
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
@@ -15,6 +16,10 @@ from utils.parse import parse_list
 from utils.text import sanitize_ascii_key
 
 logger = logging.getLogger(__name__)
+
+
+class DropboxMetadataSchema(BaseModel):
+    file_path: str | None = Field(description="Display path of the file in Dropbox, preserving its original case")
 
 
 class DropboxIngestionJob(IngestionJob):
@@ -180,4 +185,4 @@ class DropboxIngestionJob(IngestionJob):
     # ------------------------------------------------------------------
 
     def get_extra_metadata(self, item: IngestionItem, content: str, metadata: dict[str, Any]) -> dict[str, Any]:
-        return {"file_path": item.source_ref}
+        return DropboxMetadataSchema(file_path=item.source_ref).model_dump()
