@@ -56,6 +56,8 @@ class MediaWikiMetadataSchema(BaseModel):
 
 
 class MediaWikiIngestionJob(IngestionJob):
+    metadata_schemas = (MediaWikiMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "mediawiki"

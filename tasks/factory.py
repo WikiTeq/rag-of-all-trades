@@ -1,3 +1,5 @@
+from pydantic import BaseModel
+
 from tasks.base import IngestionJob
 from tasks.bookstack_ingestion import BookStackIngestionJob
 from tasks.box_ingestion import BoxIngestionJob
@@ -32,6 +34,11 @@ class IngestionJobFactory:
         if not issubclass(job_class, IngestionJob):
             raise ValueError(f"{job_class} must inherit from IngestionJob")
         cls._registry[job_type] = job_class
+
+    @classmethod
+    def metadata_schemas_by_source(cls) -> dict[str, tuple[type[BaseModel], ...]]:
+        """Return declared metadata schemas without constructing ingestion jobs."""
+        return {source: job.metadata_schemas for source, job in cls._registry.items() if job.metadata_schemas}
 
     @classmethod
     def create(cls, job_type: str, config: dict) -> IngestionJob:

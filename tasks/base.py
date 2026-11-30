@@ -8,7 +8,7 @@ from collections import OrderedDict
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from docling.datamodel import asr_model_specs
 from docling.datamodel.base_models import ConversionStatus, InputFormat
@@ -17,6 +17,7 @@ from docling.datamodel.pipeline_options_asr_model import InlineAsrNativeWhisperO
 from docling.document_converter import DocumentConverter, VideoFormatOption
 from llama_index.core import Document
 from markitdown import MarkItDown, StreamInfo
+from pydantic import BaseModel
 
 from tasks.helper_classes.ingestion_item import IngestionItem
 from tasks.helper_classes.ingestion_result import IngestionItemResult, IngestionItemStatus
@@ -36,6 +37,9 @@ class IngestionJob(ABC):
     (files, APIs, databases, etc.) into a vector store for RAG applications. It handles
     duplicate detection, versioning, metadata tracking, and provides hooks for customization.
     """
+
+    # Pydantic models used by get_extra_metadata; multiple models can describe different item kinds.
+    metadata_schemas: ClassVar[tuple[type[BaseModel], ...]] = ()
 
     # File extensions (lowercase) that connectors send to the Docling video transcription.
     VIDEO_EXTENSIONS = frozenset({".mp4", ".avi", ".mov", ".mkv", ".webm"})
