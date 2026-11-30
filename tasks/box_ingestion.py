@@ -10,6 +10,7 @@ from box_sdk_gen.schemas.file import File
 from llama_index.readers.box import BoxReader
 from llama_index.readers.box.BoxAPI.box_api import get_box_files_details, get_file_content_by_id
 from llama_index.readers.box.BoxAPI.box_llama_adaptors import box_file_to_llama_document_metadata
+from pydantic import BaseModel, Field
 
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
@@ -32,6 +33,13 @@ _METADATA_SEARCH_PAGE_SIZE = 100
 # Box's folder-items API (get_folder_items) accepts up to 1000 items per page;
 # requesting the max reduces the number of paginated calls for large folders.
 _FOLDER_PAGE_SIZE = 1000
+
+
+class BoxMetadataSchema(BaseModel):
+    box_file_id: str = Field(description="Box file ID, empty when unavailable")
+    box_file_name: str = Field(description="File name in Box, empty when unavailable")
+    path_collection: str = Field(description="Slash-separated parent folder names, empty when unavailable")
+    box_file_url: str = Field(description="URL of the file in the Box web app, empty when the file ID is unavailable")
 
 
 class BoxIngestionJob(IngestionJob):
@@ -364,9 +372,9 @@ class BoxIngestionJob(IngestionJob):
 
     def get_extra_metadata(self, item: IngestionItem, content: str, metadata: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG002
         """Return Box-specific metadata fields."""
-        return {
-            "box_file_id": item._metadata_cache.get("box_file_id", ""),
-            "box_file_name": item._metadata_cache.get("box_file_name", ""),
-            "path_collection": item._metadata_cache.get("path_collection", ""),
-            "box_file_url": item._metadata_cache.get("box_file_url", ""),
-        }
+        return BoxMetadataSchema(
+            box_file_id=item._metadata_cache.get("box_file_id", ""),
+            box_file_name=item._metadata_cache.get("box_file_name", ""),
+            path_collection=item._metadata_cache.get("path_collection", ""),
+            box_file_url=item._metadata_cache.get("box_file_url", ""),
+        ).model_dump()
