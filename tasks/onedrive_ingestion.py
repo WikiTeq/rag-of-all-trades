@@ -4,12 +4,20 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
 from utils.graph_client import GraphClient, GraphItemNotFoundError
 from utils.parse import parse_bool, parse_list, parse_timestamp
 
 logger = logging.getLogger(__name__)
+
+
+class OneDriveMetadataSchema(BaseModel):
+    onedrive_file_name: str | None = Field(description="Original file name in OneDrive")
+    file_path: str | None = Field(description="Microsoft Graph path to the file's parent folder")
+    web_url: str | None = Field(description="URL of the file in the OneDrive web app")
 
 
 class OneDriveIngestionJob(IngestionJob):
@@ -333,8 +341,8 @@ class OneDriveIngestionJob(IngestionJob):
         and would silently drop any extra-metadata value using that key.
         """
         ref = item.source_ref
-        return {
-            "onedrive_file_name": ref.get("name", ""),
-            "file_path": ref.get("parent_path", ""),
-            "web_url": ref.get("web_url", ""),
-        }
+        return OneDriveMetadataSchema(
+            onedrive_file_name=ref.get("name", ""),
+            file_path=ref.get("parent_path", ""),
+            web_url=ref.get("web_url", ""),
+        ).model_dump()
