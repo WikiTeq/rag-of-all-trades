@@ -4,12 +4,13 @@ import logging
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 # Third-party imports
 import gitlab
 from llama_index.readers.gitlab import GitLabIssuesReader, GitLabRepositoryReader
+from pydantic import BaseModel, Field
 
 # Local imports
 from tasks.base import IngestionJob
@@ -18,6 +19,29 @@ from utils.parse import parse_bool, parse_list, parse_timestamp
 from utils.text import slugify
 
 logger = logging.getLogger(__name__)
+
+
+class GitLabMetadataSchema(BaseModel):
+    gitlab_url: str = Field(description="Base URL of the GitLab instance")
+
+
+class GitLabIssueMetadataSchema(GitLabMetadataSchema):
+    item_type: Literal["issue"] = Field(description="Metadata item type for GitLab issues")
+    title: str = Field(description="Issue title, taken from the first line of the document")
+    issue_number: str = Field(description="Project-scoped issue number as a string")
+    state: str | None = Field(description="GitLab issue state, empty when absent")
+    labels: list[str] | None = Field(description="Issue labels, an empty list when absent")
+    url: str | None = Field(description="Issue URL, preferring the GitLab web page")
+    assignee: str | None = Field(default=None, description="Assignee username, omitted when absent")
+    author: str | None = Field(default=None, description="Author username, omitted when absent")
+    closed_at: str | None = Field(default=None, description="Issue closure timestamp, omitted when absent")
+
+
+class GitLabFileMetadataSchema(GitLabMetadataSchema):
+    item_type: Literal["file"] = Field(description="Metadata item type for GitLab repository files")
+    file_path: str | None = Field(description="File path relative to the repository root")
+    gitlab_file_name: str | None = Field(description="File name as returned by GitLab, or the ingestion key")
+    url: str = Field(description="GitLab web URL for the repository file at the configured ref")
 
 
 class GitLabIngestionJob(IngestionJob):
@@ -270,50 +294,32 @@ class GitLabIngestionJob(IngestionJob):
     def get_extra_metadata(self, item: IngestionItem, _content: str, metadata: dict[str, Any]) -> dict[str, Any]:
         doc = item.source_ref
         extra = doc.metadata or {}
-        item_name = metadata.get("key", "")
-
-        result: dict[str, Any] = {"gitlab_url": self.gitlab_url}
-
         if ":issue:" in item.id:
-            # The reader embeds "{title}\n{description}" as doc.text and does not
-            # expose the title in metadata separately; extract it here so citations
-            # and filters get a human-readable name, same pattern as Jira's "title".
+            # The reader stores the title in the first line of the issue text.
             title = (doc.text or "").split("\n", 1)[0]
-            result.update(
-                {
-                    "item_type": "issue",
-                    "title": title,
-                    "issue_number": doc.doc_id,
-                    "state": extra.get("state", ""),
-                    "labels": extra.get("labels", []),
-                    "url": extra.get("source", extra.get("url", "")),
-                }
-            )
-            if extra.get("assignee"):
-                result["assignee"] = extra["assignee"]
-            if extra.get("author"):
-                result["author"] = extra["author"]
-            if extra.get("closed_at"):
-                result["closed_at"] = extra["closed_at"]
-        else:
-            file_path = extra.get("file_path", "")
-            result.update(
-                {
-                    "item_type": "file",
-                    "file_path": file_path,
-                    # "file_name" is reserved by BaseMetadataSchema; process_item()
-                    # overwrites it from get_item_name() and silently drops this
-                    # extra, so the real basename never lands in the vector. Use a
-                    # non-reserved key instead, same fix as OneDrive's
-                    # "onedrive_file_name".
-                    "gitlab_file_name": extra.get("file_name", item_name),
-                    "url": self._file_browse_url(file_path),
-                }
-            )
+            optional = {key: extra[key] for key in ("assignee", "author", "closed_at") if extra.get(key)}
+            return GitLabIssueMetadataSchema(
+                gitlab_url=self.gitlab_url,
+                item_type="issue",
+                title=title,
+                issue_number=doc.doc_id,
+                state=extra.get("state", ""),
+                labels=extra.get("labels", []),
+                url=extra.get("source", extra.get("url", "")),
+                **optional,
+            ).model_dump(exclude_unset=True)
 
-        return result
+        file_path = extra.get("file_path", "")
+        return GitLabFileMetadataSchema(
+            gitlab_url=self.gitlab_url,
+            item_type="file",
+            file_path=file_path,
+            # BaseMetadataSchema reserves file_name for the ingestion item name.
+            gitlab_file_name=extra.get("file_name", metadata.get("key", "")),
+            url=self._file_browse_url(file_path),
+        ).model_dump()
 
-    def _file_browse_url(self, file_path: str) -> str:
+    def _file_browse_url(self, file_path: str | None) -> str:
         """Build a browsable GitLab blob URL for a repository file.
 
         GitLabRepositoryReader's Document.extra_info only ever sets a broken raw

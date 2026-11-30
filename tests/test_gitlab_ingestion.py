@@ -445,9 +445,16 @@ class TestGitLabIngestionJob(unittest.TestCase):
         item = IngestionItem(id="gitlab:12345:file:README.md", source_ref=doc)
         job = self._make_job(project_id=12345)
         meta = job.get_extra_metadata(item, "", {})
-        self.assertEqual(meta["item_type"], "file")
-        self.assertEqual(meta["file_path"], "README.md")
-        self.assertEqual(meta["gitlab_url"], "https://gitlab.com")
+        self.assertEqual(
+            meta,
+            {
+                "gitlab_url": "https://gitlab.com",
+                "item_type": "file",
+                "file_path": "README.md",
+                "gitlab_file_name": "README.md",
+                "url": "https://gitlab.com/mygroup/myrepo/-/blob/main/README.md",
+            },
+        )
 
     def test_get_extra_metadata_file_name_not_reserved_key(self):
         # BaseMetadataSchema reserves "file_name"; process_item() overwrites it
@@ -505,11 +512,18 @@ class TestGitLabIngestionJob(unittest.TestCase):
         item = IngestionItem(id="gitlab:12345:issue:7", source_ref=doc)
         job = self._make_job(project_id=12345, include_issues=True)
         meta = job.get_extra_metadata(item, "", {})
-        self.assertEqual(meta["item_type"], "issue")
-        self.assertEqual(meta["issue_number"], "7")
-        self.assertEqual(meta["state"], "opened")
-        self.assertIn("bug", meta["labels"])
-        self.assertIn("gitlab.com", meta["url"])
+        self.assertEqual(
+            meta,
+            {
+                "gitlab_url": "https://gitlab.com",
+                "item_type": "issue",
+                "title": "Issue title",
+                "issue_number": "7",
+                "state": "opened",
+                "labels": ["bug"],
+                "url": "https://gitlab.com/mygroup/myrepo/-/issues/7",
+            },
+        )
 
     def test_get_extra_metadata_issue_title_extracted_from_text(self):
         # The reader embeds "{title}\n{description}" as doc.text and never
@@ -542,6 +556,20 @@ class TestGitLabIngestionJob(unittest.TestCase):
         job = self._make_job(project_id=12345, include_issues=True)
         meta = job.get_extra_metadata(item, "", {})
         self.assertNotIn("assignee", meta)
+
+    def test_get_extra_metadata_issue_preserves_explicit_nulls_and_omits_empty_optional_fields(self):
+        doc = _make_issue_doc(iid="9")
+        doc.metadata.update(state=None, labels=None, source=None, assignee="", author="alice", closed_at="")
+        item = IngestionItem(id="gitlab:12345:issue:9", source_ref=doc)
+        job = self._make_job(project_id=12345, include_issues=True)
+
+        meta = job.get_extra_metadata(item, "", {})
+        for key in ("state", "labels", "url"):
+            self.assertIn(key, meta)
+            self.assertIsNone(meta[key])
+        self.assertEqual(meta["author"], "alice")
+        self.assertNotIn("assignee", meta)
+        self.assertNotIn("closed_at", meta)
 
     # ------------------------------------------------------------------
     # _parse_list
