@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import requests
+from pydantic import BaseModel, Field
 
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
@@ -44,6 +45,20 @@ class BookStackClient:
             if len(items) < self.PAGE_SIZE:
                 break
             offset += len(items)
+
+
+class BookStackMetadataSchema(BaseModel):
+    item_type: str = Field(description="BookStack item type: shelves, books, chapters, or pages")
+    title: str = Field(description="Item name")
+    url: str = Field(description="URL of the item in BookStack")
+    updated_at: str = Field(description="Last update timestamp from BookStack, empty when unavailable")
+    book_id: str = Field(description="ID of the parent book, empty when not applicable")
+    chapter_id: str = Field(description="ID of the parent chapter, empty when not applicable")
+    shelf_id: str = Field(description="ID of the parent shelf, empty when unresolved")
+    owner: str | None = Field(default=None, description="Owner name; pages only")
+    editor: str | None = Field(default=None, description="Name of the last editor; pages only")
+    draft: str | None = Field(default=None, description="Draft flag as a string; pages only")
+    tags: str | None = Field(default=None, description="Comma-separated tag names; pages and shelves only")
 
 
 class BookStackIngestionJob(IngestionJob):
@@ -184,28 +199,32 @@ class BookStackIngestionJob(IngestionJob):
             if resolved_shelf_id:
                 shelf_id = str(resolved_shelf_id)
 
-        extra: dict[str, Any] = {
-            "item_type": item_type,
-            "title": item._metadata_cache.get("title", ""),
-            "url": item._metadata_cache.get("url", ""),
-            "updated_at": str(data.get("updated_at", "") or ""),
-            "book_id": str(data.get("book_id", "") or ""),
-            "chapter_id": str(data.get("chapter_id", "") or ""),
-            "shelf_id": shelf_id,
-        }
+        owner_name = editor_name = draft_value = joined_tags = None
 
         if item_type == "pages":
             owner = detail.get("owned_by") or data.get("owned_by") or {}
             editor = detail.get("updated_by") or {}
-            extra["owner"] = owner.get("name", "") if isinstance(owner, dict) else str(owner)
-            extra["editor"] = editor.get("name", "") if isinstance(editor, dict) else str(editor)
+            owner_name = (owner.get("name") or "") if isinstance(owner, dict) else str(owner)
+            editor_name = (editor.get("name") or "") if isinstance(editor, dict) else str(editor)
             draft = detail.get("draft", data.get("draft", ""))
-            extra["draft"] = str(draft) if draft != "" else ""
+            draft_value = str(draft) if draft != "" else ""
             tags = detail.get("tags") or data.get("tags") or []
-            extra["tags"] = ",".join(t.get("name", "") for t in tags if isinstance(t, dict))
+            joined_tags = ",".join(t.get("name", "") for t in tags if isinstance(t, dict))
 
         if item_type == "shelves":
             tags = data.get("tags") or []
-            extra["tags"] = ",".join(t.get("name", "") for t in tags if isinstance(t, dict))
+            joined_tags = ",".join(t.get("name", "") for t in tags if isinstance(t, dict))
 
-        return extra
+        return BookStackMetadataSchema(
+            item_type=item_type,
+            title=item._metadata_cache.get("title", ""),
+            url=item._metadata_cache.get("url", ""),
+            updated_at=str(data.get("updated_at", "") or ""),
+            book_id=str(data.get("book_id", "") or ""),
+            chapter_id=str(data.get("chapter_id", "") or ""),
+            shelf_id=shelf_id,
+            owner=owner_name,
+            editor=editor_name,
+            draft=draft_value,
+            tags=joined_tags,
+        ).model_dump(exclude_none=True)
