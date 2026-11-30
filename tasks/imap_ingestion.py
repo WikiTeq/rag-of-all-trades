@@ -11,6 +11,8 @@ from email.message import Message
 from email.utils import parsedate_to_datetime
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
 from utils.parse import parse_bool, parse_list
@@ -106,6 +108,17 @@ def _extract_body(msg: Message) -> str:
     if html:
         return html_to_markdown("\n".join(html))
     return ""
+
+
+class IMAPMetadataSchema(BaseModel):
+    subject: str = Field(description="Decoded Subject header, empty when absent")
+    from_: str = Field(serialization_alias="from", description="Decoded From header, empty when absent")
+    to: str = Field(description="Decoded To header, empty when absent")
+    cc: str = Field(description="Decoded Cc header, empty when absent")
+    bcc: str = Field(description="Decoded Bcc header, empty when absent")
+    date: str = Field(description="Original Date header text, empty when absent")
+    mailbox: str = Field(description="IMAP mailbox containing the message")
+    message_id: str = Field(description="Message-ID header, empty when absent")
 
 
 class IMAPIngestionJob(IngestionJob):
@@ -397,13 +410,13 @@ class IMAPIngestionJob(IngestionJob):
 
     def get_extra_metadata(self, item: IngestionItem, content: str, metadata: dict[str, Any]) -> dict[str, Any]:
         cache = item._metadata_cache
-        return {
-            "subject": cache.get("subject", ""),
-            "from": cache.get("from", ""),
-            "to": cache.get("to", ""),
-            "cc": cache.get("cc", ""),
-            "bcc": cache.get("bcc", ""),
-            "date": cache.get("date", ""),
-            "mailbox": cache.get("mailbox", item.source_ref.get("mailbox", "")),
-            "message_id": cache.get("message_id", ""),
-        }
+        return IMAPMetadataSchema(
+            subject=cache.get("subject", ""),
+            from_=cache.get("from", ""),
+            to=cache.get("to", ""),
+            cc=cache.get("cc", ""),
+            bcc=cache.get("bcc", ""),
+            date=cache.get("date", ""),
+            mailbox=cache.get("mailbox", item.source_ref.get("mailbox", "")),
+            message_id=cache.get("message_id", ""),
+        ).model_dump(by_alias=True)
