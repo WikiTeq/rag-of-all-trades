@@ -2,7 +2,7 @@ import unittest
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
-from tasks.bookstack_ingestion import BookStackIngestionJob
+from tasks.bookstack_ingestion import BookStackIngestionJob, BookStackMetadataSchema
 
 
 def _make_job(config_overrides=None):
@@ -306,6 +306,32 @@ class TestBookStackGetExtraMetadata(unittest.TestCase):
         )
         meta = job.get_extra_metadata(item, "content", {})
         self.assertEqual(meta["shelf_id"], "99")
+
+    def test_extra_metadata_keys_per_item_type(self):
+        shared = {"item_type", "title", "url", "updated_at", "book_id", "chapter_id", "shelf_id"}
+        expected = {
+            "shelves": shared | {"tags"},
+            "books": shared,
+            "chapters": shared,
+            "pages": shared | {"owner", "editor", "draft", "tags"},
+        }
+        job = _make_job()
+        job._book_shelf_map = {}
+        for item_type, keys in expected.items():
+            with self.subTest(item_type=item_type):
+                item = self._make_item_with_cache(item_type, {"id": 1, "name": "Item", "updated_at": None})
+                meta = job.get_extra_metadata(item, "content", {})
+                self.assertEqual(set(meta), keys)
+                self.assertEqual(BookStackMetadataSchema.model_validate(meta).model_dump(exclude_none=True), meta)
+
+    def test_extra_metadata_null_user_names_stay_as_empty_strings(self):
+        job = _make_job()
+        job._book_shelf_map = {}
+        detail = {"owned_by": {"name": None}, "updated_by": {"name": None}}
+        item = self._make_item_with_cache("pages", {"id": 1, "name": "Page", "updated_at": None}, detail=detail)
+        meta = job.get_extra_metadata(item, "content", {})
+        self.assertEqual(meta["owner"], "")
+        self.assertEqual(meta["editor"], "")
 
     def test_no_reserved_keys_overwritten(self):
         from tasks.schemas import BaseMetadataSchema
