@@ -418,6 +418,26 @@ class TestGitHubIngestionJob(unittest.TestCase):
         self.assertEqual(metadata["commit_sha"], "abc123")
         self.assertEqual(metadata["branch"], "")
 
+    def test_get_extra_metadata_file_preserves_empty_defaults(self):
+        doc = _make_file_doc()
+        doc.metadata = {}
+        item = IngestionItem(id="github:myorg/myrepo:README.md", source_ref=doc)
+        job = self._make_job()
+        metadata = job.get_extra_metadata(item=item, _content="", _metadata={})
+        self.assertEqual(
+            list(metadata.items()),
+            [
+                ("owner", "myorg"),
+                ("repo", "myrepo"),
+                ("item_type", "file"),
+                ("file_path", ""),
+                ("file_name", ""),
+                ("url", ""),
+                ("branch", "main"),
+                ("commit_sha", ""),
+            ],
+        )
+
     # ------------------------------------------------------------------
     # get_extra_metadata — issues
     # ------------------------------------------------------------------
@@ -454,6 +474,27 @@ class TestGitHubIngestionJob(unittest.TestCase):
         metadata2 = job.get_extra_metadata(item=item2, _content="", _metadata={})
         for field in ("state", "labels", "assignee", "closed_at"):
             self.assertNotIn(field, metadata2)
+
+    def test_get_extra_metadata_issue_preserves_empty_labels_and_omits_null_fields(self):
+        doc = _make_issue_doc(number="9")
+        del doc.metadata["source"]
+        doc.metadata.update(state=None, assignee=None, closed_at=None)
+        item = IngestionItem(id="github:myorg/myrepo:issue:9", source_ref=doc)
+        job = self._make_job(include_issues=True)
+        metadata = job.get_extra_metadata(item=item, _content="", _metadata={})
+        self.assertEqual(
+            list(metadata.items()),
+            [
+                ("owner", "myorg"),
+                ("repo", "myrepo"),
+                ("item_type", "issue"),
+                ("issue_number", "9"),
+                ("url", "https://api.github.com/repos/myorg/myrepo/issues/9"),
+                ("branch", "main"),
+                ("commit_sha", ""),
+                ("labels", []),
+            ],
+        )
 
     # ------------------------------------------------------------------
     # Integration: process_item
