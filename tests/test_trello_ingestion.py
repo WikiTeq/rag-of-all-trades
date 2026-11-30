@@ -398,6 +398,38 @@ class TestTrelloGetExtraMetadata(unittest.TestCase):
         self.assertEqual(meta["list_id"], "")
         self.assertEqual(meta["list_name"], "")
 
+    def test_metadata_keeps_order_and_falls_back_to_legacy_due(self):
+        job = _make_job()
+        due = datetime(2026, 1, 3, 12, tzinfo=UTC)
+        card = _make_card(card_id="invalid", labels=[_make_label("bug"), _make_label(""), _make_label("bug")])
+        card.due = due
+        item = IngestionItem(id="trello:card:invalid", source_ref=(_make_board(), card, None))
+
+        self.assertEqual(
+            list(job.get_extra_metadata(item, "", {}).items()),
+            [
+                ("card_id", "invalid"),
+                ("card_title", "Test Card"),
+                ("board_id", "board001"),
+                ("board_name", "Test Board"),
+                ("url", "https://trello.com/c/abc123"),
+                ("labels", ["bug", "bug"]),
+                ("due_date", str(due)),
+                ("creation_date", ""),
+                ("list_id", ""),
+                ("list_name", ""),
+            ],
+        )
+
+    def test_metadata_uses_empty_list_and_date_strings_without_values(self):
+        job = _make_job()
+        card = _make_card(card_id="invalid")
+        item = IngestionItem(id="trello:card:invalid", source_ref=(_make_board(), card, None))
+
+        meta = job.get_extra_metadata(item, "", {})
+
+        self.assertEqual((meta["labels"], meta["due_date"], meta["creation_date"]), ([], "", ""))
+
 
 class TestTrelloHelpers(unittest.TestCase):
     def test_id_to_creation_date(self):
