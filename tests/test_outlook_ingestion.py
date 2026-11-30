@@ -358,6 +358,40 @@ class TestOutlookGetExtraMetadata(unittest.TestCase):
         meta = _make_job().get_extra_metadata(item, "", {})
         self.assertEqual(meta["web_link"], "")
 
+    def test_missing_metadata_preserves_keys_and_empty_defaults(self):
+        item = IngestionItem(id="outlook:id1", source_ref={})
+        self.assertEqual(
+            list(_make_job().get_extra_metadata(item, "", {}).items()),
+            [
+                ("user_email", "user@company.com"),
+                ("folder", "Inbox"),
+                ("subject", ""),
+                ("sender", ""),
+                ("received_at", ""),
+                ("web_link", ""),
+            ],
+        )
+
+    def test_null_sender_address_is_retained(self):
+        email = {
+            "from": {"emailAddress": {"address": None}},
+            "subject": None,
+            "receivedDateTime": None,
+            "webLink": None,
+        }
+        item = IngestionItem(id="outlook:id1", source_ref=email)
+        self.assertEqual(
+            _make_job().get_extra_metadata(item, "", {}),
+            {
+                "user_email": "user@company.com",
+                "folder": "Inbox",
+                "subject": "",
+                "sender": None,
+                "received_at": "",
+                "web_link": "",
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
