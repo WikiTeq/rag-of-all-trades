@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 # Third-party imports
+from pydantic import BaseModel, Field
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 
@@ -17,6 +18,15 @@ from utils.parse import parse_list
 from utils.text import slugify
 
 logger = logging.getLogger(__name__)
+
+
+class SlackMetadataSchema(BaseModel):
+    channel_id: str = Field(description="Slack channel ID")
+    channel_name: str = Field(description="Resolved Slack channel name")
+    message_ts: str = Field(description="Slack message timestamp")
+    thread_ts: str | None = Field(default=None, description="Parent thread timestamp, when available")
+    username: str = Field(description="Resolved sender name, empty when unavailable")
+    url: str = Field(description="Slack message permalink")
 
 
 class SlackIngestionJob(IngestionJob):
@@ -122,14 +132,14 @@ class SlackIngestionJob(IngestionJob):
         message_ts = item.source_ref.get("message_ts", "")
         thread_ts = item.source_ref.get("thread_ts")
         user_id = item.source_ref.get("user_id", "")
-        return {
-            "channel_id": channel_id,
-            "channel_name": self._resolve_channel_name(channel_id),
-            "message_ts": message_ts,
-            "thread_ts": thread_ts,
-            "username": self._resolve_username(user_id) if user_id else "",
-            "url": self._get_permalink(channel_id, message_ts),
-        }
+        return SlackMetadataSchema(
+            channel_id=channel_id,
+            channel_name=self._resolve_channel_name(channel_id),
+            message_ts=message_ts,
+            thread_ts=thread_ts,
+            username=self._resolve_username(user_id) if user_id else "",
+            url=self._get_permalink(channel_id, message_ts),
+        ).model_dump()
 
     def _resolve_username(self, user_id: str) -> str:
         if user_id in self._user_cache:

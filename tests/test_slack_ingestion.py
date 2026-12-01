@@ -382,6 +382,30 @@ class TestSlackIngestionJob(unittest.TestCase):
         self.assertEqual(extra["username"], "Alice")
         self.assertEqual(extra["url"], "https://workspace.slack.com/archives/C123456/p1700000001000001")
 
+    def test_get_extra_metadata_keeps_null_thread_and_blank_sender(self):
+        job = self._make_job(channel_ids="C123456")
+        self.mock_client.conversations_info.return_value = {"channel": {"name": "general"}}
+        self.mock_client.chat_getPermalink.return_value = {"permalink": "https://slack.example/message"}
+        item = IngestionItem(
+            id="slack:test_slack:C123456:1700000001.000001",
+            source_ref={"channel_id": "C123456", "message_ts": "1700000001.000001"},
+        )
+
+        extra = job.get_extra_metadata(item, "", {})
+
+        self.assertEqual(
+            list(extra.items()),
+            [
+                ("channel_id", "C123456"),
+                ("channel_name", "general"),
+                ("message_ts", "1700000001.000001"),
+                ("thread_ts", None),
+                ("username", ""),
+                ("url", "https://slack.example/message"),
+            ],
+        )
+        self.mock_client.users_info.assert_not_called()
+
     def test_get_permalink_falls_back_on_api_error(self):
         job = self._make_job(channel_ids="C123456")
         self.mock_client.chat_getPermalink.side_effect = SlackApiError("error", {"error": "channel_not_found"})
@@ -620,6 +644,8 @@ class TestSlackIngestionJob(unittest.TestCase):
 
     def test_process_item_calls_vector_store_and_metadata_tracker(self):
         job = self._make_job(channel_ids="C123")
+        self.mock_client.conversations_info.return_value = {"channel": {"name": "general"}}
+        self.mock_client.chat_getPermalink.return_value = {"permalink": "https://slack.example/message"}
         item = IngestionItem(
             id="slack:test_slack:C123:1700000001.000001",
             source_ref={
@@ -639,6 +665,9 @@ class TestSlackIngestionJob(unittest.TestCase):
 
         self.assertEqual(result, 1)
         job.vector_manager.insert_documents.assert_called_once()
+        (document,) = job.vector_manager.insert_documents.call_args.args[0]
+        self.assertIsNone(document.metadata["thread_ts"])
+        self.assertEqual(document.metadata["url"], "https://slack.example/message")
         mock_record.assert_called_once()
 
     def test_process_item_skips_duplicate_checksum(self):
