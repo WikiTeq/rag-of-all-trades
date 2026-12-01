@@ -553,6 +553,24 @@ class TestSharePointIngestionGetExtraMetadata(unittest.TestCase):
         self.assertEqual(extra["file_path"], "")
         self.assertEqual(extra["url"], "")
 
+    def test_drive_null_metadata_preserves_values(self):
+        info = {"file_path": None, "url": None}
+        item = IngestionItem(id="x", source_ref=info)
+        extra = _make_job().get_extra_metadata(item, "content", {})
+        self.assertEqual(
+            list(extra.items()),
+            [("file_path", None), ("file_name", ""), ("url", None), ("title", "")],
+        )
+
+    def test_page_null_metadata_preserves_values(self):
+        doc = Document(text="content", metadata={"file_path": None, "file_name": None, "url": None, "title": None})
+        item = IngestionItem(id="x", source_ref=doc)
+        extra = _make_job(sharepoint_type="page").get_extra_metadata(item, "content", {})
+        self.assertEqual(
+            list(extra.items()),
+            [("file_path", None), ("file_name", None), ("url", None), ("title", None)],
+        )
+
 
 class TestSharePointIngestionGetItemChecksum(unittest.TestCase):
     def test_drive_returns_etag_when_present(self):
