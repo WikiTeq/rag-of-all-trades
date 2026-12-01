@@ -279,20 +279,29 @@ class TestConfluenceIngestionJob(unittest.TestCase):
         item = IngestionItem(id="confluence:10", source_ref=doc)
         job = self._make_job()
         metadata = job.get_extra_metadata(item=item, _content="", _metadata={})
-        self.assertEqual(metadata["title"], "My Page")
-        self.assertEqual(metadata["page_id"], "10")
-        self.assertEqual(metadata["space_key"], "ENG")
-        self.assertEqual(metadata["url"], page_url)
-        self.assertEqual(metadata["status"], "current")
+        self.assertEqual(
+            metadata,
+            {"url": page_url, "title": "My Page", "page_id": "10", "space_key": "ENG", "status": "current"},
+        )
 
-    def test_get_document_metadata_missing_url_falls_back_to_empty_string(self):
+    def test_get_document_metadata_none_or_missing_values_fall_back_to_empty_string(self):
+        keys = ("url", "title", "page_id", "space_key", "status")
+        job = self._make_job()
+        for source in ({}, {**dict.fromkeys(keys), "id": None}):
+            with self.subTest(source=source):
+                doc = Mock()
+                doc.metadata = source
+                item = IngestionItem(id="confluence:5", source_ref=doc)
+                metadata = job.get_extra_metadata(item=item, _content="", _metadata={})
+                self.assertEqual(metadata, dict.fromkeys(keys, ""))
+
+    def test_get_document_metadata_page_id_falls_back_to_id(self):
         doc = Mock()
-        doc.text = "content"
-        doc.metadata = {"page_id": "5", "title": "T", "space_key": "ENG"}  # no url key
-        item = IngestionItem(id="confluence:5", source_ref=doc)
+        doc.metadata = {"id": "42"}
+        item = IngestionItem(id="confluence:42", source_ref=doc)
         job = self._make_job()
         metadata = job.get_extra_metadata(item=item, _content="", _metadata={})
-        self.assertEqual(metadata["url"], "")
+        self.assertEqual(metadata["page_id"], "42")
 
     def test_reader_constructed_with_oauth2(self):
         oauth2 = {"client_id": "id", "token": {"access_token": "tok"}}
