@@ -363,6 +363,35 @@ class TestNotionGetDocumentMetadata(unittest.TestCase):
         self.assertIn("notion.so", metadata["url"])
         self.assertNotIn("-", metadata["url"].replace("https://notion.so/", ""))
 
+    def test_metadata_keeps_nullable_fields_and_omits_empty_public_url(self):
+        job = _make_job(self.mock_client)
+        item = IngestionItem(id="notion:abc-123", source_ref="abc-123")
+        expected = {
+            "id": "abc-123",
+            "title": "",
+            "url": "https://notion.so/abc123",
+            "created_time": None,
+            "parent_type": None,
+            "parent_id": None,
+            "created_by": None,
+            "last_edited_by": None,
+        }
+        for public_url in (None, ""):
+            with self.subTest(public_url=public_url):
+                item._metadata_cache["public_url"] = public_url
+                self.assertEqual(job.get_extra_metadata(item, "", {}), expected)
+
+    def test_creation_timestamp_remains_datetime(self):
+        job = _make_job(self.mock_client)
+        item = job._page_to_item(
+            {"id": "abc-123", "created_time": "2024-01-01T00:00:00Z", "parent": {"type": "workspace"}}
+        )
+        self.assertIsNotNone(item)
+        metadata = job.get_extra_metadata(item, "", {})
+        self.assertEqual(metadata["created_time"], datetime(2024, 1, 1, tzinfo=UTC))
+        self.assertEqual(metadata["parent_type"], "workspace")
+        self.assertIsNone(metadata["parent_id"])
+
     def test_public_url_included_when_present(self):
         job = _make_job(self.mock_client)
         item = IngestionItem(id="notion:abc-123", source_ref="abc-123")
