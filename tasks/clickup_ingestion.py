@@ -178,7 +178,7 @@ class ClickUpIngestionJob(IngestionJob):
         suffix = ":comments" if self.retrieve_task_comments else ""
         return f"{task.get('id')}:{task.get('date_updated')}{suffix}"
 
-    def get_extra_metadata(self, item: IngestionItem, _content: str, _metadata: dict[str, Any]) -> dict[str, Any]:
+    def get_extra_metadata(self, item: IngestionItem, content: str, metadata: dict[str, Any]) -> dict[str, Any]:
         task = item.source_ref
         return ClickUpMetadataSchema(
             title=task.get("name") or task.get("id"),
