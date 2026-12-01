@@ -148,10 +148,6 @@ class ClickUpIngestionJob(IngestionJob):
         if description:
             parts.append(description)
 
-        details = self._format_details(task)
-        if details:
-            parts.append(details)
-
         if self.retrieve_task_comments:
             try:
                 comments = self._format_comments(self._get_comments(item))
@@ -255,18 +251,3 @@ class ClickUpIngestionJob(IngestionJob):
         name = user.get("username") or ""
         email = user.get("email") or ""
         return f"{name} <{email}>" if name and email else name or email
-
-    @staticmethod
-    def _format_details(task: dict[str, Any]) -> str:
-        priority = (task.get("priority") or {}).get("priority")
-        rows = [
-            ("Status", (task.get("status") or {}).get("status")),
-            ("Priority", priority),
-            ("List", (task.get("list") or {}).get("name")),
-            ("Folder", (task.get("folder") or {}).get("name")),
-            ("Tags", ", ".join(t.get("name") for t in task.get("tags") or [] if t.get("name"))),
-            ("Creator", ClickUpIngestionJob._format_user(task.get("creator"))),
-            ("Assignees", ", ".join(ClickUpIngestionJob._format_user(u) for u in task.get("assignees") or [])),
-            ("Due", ClickUpIngestionJob._format_date(task.get("due_date"))),
-        ]
-        return "\n".join(f"**{label}:** {value}" for label, value in rows if value)
