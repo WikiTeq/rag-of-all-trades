@@ -343,7 +343,7 @@ class TestClickUpIdentity(unittest.TestCase):
 
         metadata = job.get_extra_metadata(_item({"id": "t2", "priority": None, "status": None, "tags": None}), "", {})
 
-        self.assertEqual(metadata["priority"], "")
+        self.assertNotIn("priority", metadata)
         self.assertEqual(metadata["tags"], [])
         self.assertNotIn("status", metadata)
         self.assertNotIn("list", metadata)

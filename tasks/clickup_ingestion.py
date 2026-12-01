@@ -33,7 +33,7 @@ class ClickUpMetadataSchema(BaseModel):
     folder: str | None = Field(default=None, description="Folder name")
     space_id: str | None = Field(default=None, description="ID of the space that holds the task")
     tags: builtins.list[str] = Field(description="Tag names")
-    priority: str = Field(description="Priority name, empty when the task has none")
+    priority: str | None = Field(default=None, description="Priority name")
     creator: str = Field(description="Creator as 'name <email>', empty when unknown")
     assignees: builtins.list[str] = Field(description="Assignees as 'name <email>'")
     date_created: str | None = Field(default=None, description="Creation time, ISO 8601 UTC")
@@ -186,7 +186,7 @@ class ClickUpIngestionJob(IngestionJob):
             folder=(task.get("folder") or {}).get("name"),
             space_id=(task.get("space") or {}).get("id"),
             tags=[tag.get("name") for tag in task.get("tags") or [] if tag.get("name")],
-            priority=(task.get("priority") or {}).get("priority") or "",
+            priority=(task.get("priority") or {}).get("priority"),
             creator=self._format_user(task.get("creator")),
             assignees=[self._format_user(user) for user in task.get("assignees") or []],
             **{field: self._format_date(task.get(field)) for field in DATE_FIELDS},
