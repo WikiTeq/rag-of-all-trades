@@ -184,18 +184,12 @@ class TestClickUpListItems(unittest.TestCase):
 
 
 class TestClickUpContent(unittest.TestCase):
-    def test_content_uses_markdown_description_and_details(self):
+    def test_content_is_name_and_markdown_description_without_metadata_fields(self):
         job = _make_job(retrieve_task_comments=False)
 
         content = job.get_raw_content(_item()).result
 
-        self.assertIn("# Fix login", content)
-        self.assertIn("**markdown** description", content)
-        self.assertNotIn("plain description", content)
-        self.assertIn("**Status:** in progress", content)
-        self.assertIn("**Tags:** bug, urgent", content)
-        self.assertIn("**Assignees:** bob <bob@example.com>", content)
-        self.assertNotIn("## Comments", content)
+        self.assertEqual(content, "# Fix login\n\n**markdown** description")
         job._session.get.assert_not_called()
 
     def test_content_falls_back_to_plain_description(self):
