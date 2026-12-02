@@ -22,6 +22,7 @@ from tasks.sharepoint_ingestion import SharePointIngestionJob
 from tasks.slack_ingestion import SlackIngestionJob
 from tasks.trello_ingestion import TrelloIngestionJob
 from tasks.web_ingestion import WebIngestionJob
+from tasks.wikijs_ingestion import WikiJsIngestionJob
 
 
 class IngestionJobFactory:
@@ -64,3 +65,4 @@ IngestionJobFactory.register("trello", TrelloIngestionJob)
 IngestionJobFactory.register("gitbook", GitBookIngestionJob)
 IngestionJobFactory.register("database", DatabaseIngestionJob)
 IngestionJobFactory.register("fireflies", FirefliesIngestionJob)
+IngestionJobFactory.register("wikijs", WikiJsIngestionJob)
