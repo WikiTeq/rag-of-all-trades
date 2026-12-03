@@ -82,6 +82,11 @@ class TestMetadataFilterItemSchema:
         with pytest.raises(ValidationError, match="acl"):
             _filter_adapter.validate_python({"name": "acl", "operator": operator, "value": value})
 
+    @pytest.mark.parametrize("name", ["_node_content", "_NODE_CONTENT"])
+    def test_node_content_name_rejected(self, name):
+        with pytest.raises(ValidationError, match="not allowed"):
+            _filter_adapter.validate_python({"name": name, "operator": "TEXT_MATCH", "value": "bob@example.com"})
+
     @pytest.mark.parametrize("name", ["field", "field_name", "field-name", "field.name", "Field123", "field name"])
     def test_valid_name_accepted(self, name):
         item = _filter_adapter.validate_python({"name": name, "operator": "EQ", "value": "val"})
