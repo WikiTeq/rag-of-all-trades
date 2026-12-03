@@ -1,6 +1,7 @@
 import gc
 import hashlib
 import io
+import json
 import logging
 import time
 from abc import ABC, abstractmethod
@@ -477,7 +478,9 @@ class IngestionJob(ABC):
             if latest and latest.checksum == new_checksum and not acl_changed:
                 logger.info(f"Skipping unchanged item: {item_name}")
                 return 0
-            seen_key = f"{item.id}:{new_checksum}"
+            # The ACL is part of the key: an ACL-only change with unchanged
+            # content must not be skipped by a seen entry from this job run.
+            seen_key = f"{item.id}:{new_checksum}:{json.dumps(acl_list)}"
             if not self._seen_add(seen_key):
                 logger.info(f"Skipping duplicate checksum for item: {item.id}")
                 return 0
