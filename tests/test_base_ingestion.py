@@ -912,6 +912,30 @@ class TestIngestionJobACL:
         job.metadata_tracker.delete_previous_embeddings.assert_not_called()
         job.vector_manager.insert_documents.assert_not_called()
 
+    @patch("tasks.base.Document")
+    def test_acl_only_change_on_reused_job_is_not_skipped(self, mock_document, base_config):
+        """Same job instance, same content, ACL changes from ['*'] to []: the seen
+        cache must not skip the second ingest, or the stored public ACL stays."""
+        content = "same content"
+        checksum = hashlib.md5(content.encode("utf-8"), usedforsecurity=False).hexdigest()
+        item = IngestionItem(id="item-1", source_ref="src")
+        job = DummyIngestionJob(base_config, items=[item], content_by_id={"item-1": content})
+        job.acl_enabled = True
+        job.metadata_tracker = Mock()
+        job.vector_manager = Mock()
+        job.metadata_tracker.get_latest_record.side_effect = [
+            None,
+            Mock(checksum=checksum, version=1, metadata_content={"acl": ["*"]}),
+        ]
+        job.get_acl_list = Mock(side_effect=[["*"], []])
+
+        assert job.process_item(item) == 1
+        assert job.process_item(item) == 1
+
+        assert job.vector_manager.insert_documents.call_count == 2
+        _, kwargs = mock_document.call_args
+        assert kwargs["metadata"]["acl"] == []
+
     @pytest.mark.parametrize(
         ("acl_return", "expected_result"),
         [([], 0), (["bob@example.com"], 1)],
