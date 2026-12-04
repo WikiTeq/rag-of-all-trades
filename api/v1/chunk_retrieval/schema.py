@@ -13,7 +13,7 @@ _RESERVED_FILTER_NAMES = frozenset({"acl", "_node_content"})
 
 
 def _validate_name(v: str) -> str:
-    if not _SAFE_NAME_PATTERN.match(v):
+    if not _SAFE_NAME_PATTERN.fullmatch(v):
         raise ValueError("name contains invalid characters; allowed: 0-9 a-z A-Z . - _ space")
     if v.lower() in _RESERVED_FILTER_NAMES:
         raise ValueError(f"filtering on {v} is not allowed")
