@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
+from pydantic import BaseModel, Field
+
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
 from utils.http import RetrySession
@@ -41,6 +43,15 @@ WELL_KNOWN_FOLDERS = frozenset(
         "syncissues",
     }
 )
+
+
+class OutlookMetadataSchema(BaseModel):
+    user_email: str = Field(description="Email address of the configured mailbox")
+    folder: str = Field(description="Configured mail folder")
+    subject: str = Field(description="Message subject, empty when unavailable")
+    sender: str | None = Field(description="Sender address, empty when missing or null when explicitly null")
+    received_at: str = Field(description="Graph message receipt timestamp, empty when unavailable")
+    web_link: str = Field(description="Outlook web link to the message, empty when unavailable")
 
 
 class OutlookIngestionJob(IngestionJob):
@@ -282,17 +293,17 @@ class OutlookIngestionJob(IngestionJob):
 
     def get_extra_metadata(self, item: IngestionItem, _content: str, _metadata: dict[str, Any]) -> dict[str, Any]:
         email = item.source_ref
-        return {
-            "user_email": self.user_email,
-            "folder": self.folder,
-            "subject": email.get("subject") or "",
-            "sender": self._extract_sender(email),
-            "received_at": email.get("receivedDateTime") or "",
-            "web_link": email.get("webLink") or "",
-        }
+        return OutlookMetadataSchema(
+            user_email=self.user_email,
+            folder=self.folder,
+            subject=email.get("subject") or "",
+            sender=self._extract_sender(email),
+            received_at=email.get("receivedDateTime") or "",
+            web_link=email.get("webLink") or "",
+        ).model_dump()
 
     @staticmethod
-    def _extract_sender(email: dict) -> str:
+    def _extract_sender(email: dict) -> str | None:
         try:
             return email["from"]["emailAddress"]["address"]
         except (KeyError, TypeError):
