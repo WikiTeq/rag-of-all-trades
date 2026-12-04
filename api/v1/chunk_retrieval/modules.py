@@ -108,6 +108,7 @@ class RAGQueryEngine:
                             "title",
                             "file_name",
                             "acl",
+                            "_node_content",
                         }
                     },
                 }

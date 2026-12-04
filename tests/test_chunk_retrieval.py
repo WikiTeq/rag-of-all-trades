@@ -88,6 +88,11 @@ class TestMetadataFilterItemSchema:
         with pytest.raises(ValidationError, match="not allowed"):
             _filter_adapter.validate_python({"name": name, "operator": "TEXT_MATCH", "value": "bob@example.com"})
 
+    @pytest.mark.parametrize("name", ["acl\n", "field\n"])
+    def test_name_with_trailing_newline_rejected(self, name):
+        with pytest.raises(ValidationError, match="invalid characters"):
+            _filter_adapter.validate_python({"name": name, "operator": "EQ", "value": "val"})
+
     @pytest.mark.parametrize("name", ["field", "field_name", "field-name", "field.name", "Field123", "field name"])
     def test_valid_name_accepted(self, name):
         item = _filter_adapter.validate_python({"name": name, "operator": "EQ", "value": "val"})
@@ -475,6 +480,7 @@ class TestBuildReferences:
             "source_name": "s",
             "title": "t",
             "acl": ["bob@example.com"],
+            "_node_content": '{"metadata": {"acl": ["bob@example.com"]}}',
             "author": "alice",
         }
 
