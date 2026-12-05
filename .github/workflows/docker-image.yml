@@ -35,7 +35,7 @@ jobs:
         with:
           images: ghcr.io/wikiteq/${{ env.IMAGE_NAME }}
           tags: |
-            type=sha,format=short,prefix=pr-{{date 'YYYYMMDD'}}-,enable=${{ github.event_name == 'pull_request' }}
+            type=ref,event=pr,suffix=-{{date 'YYYYMMDD'}}-{{sha}}
             type=sha,format=short,prefix={{date 'YYYYMMDD'}}-,enable=${{ github.event_name != 'pull_request' }}
             type=raw,value=latest,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           labels: |
