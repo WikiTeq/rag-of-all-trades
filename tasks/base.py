@@ -266,6 +266,21 @@ class IngestionJob(ABC):
         """
         return None
 
+    def excluded_embed_metadata_keys(self) -> list[str]:
+        """Return the metadata keys that the splitter and the embedder must ignore.
+
+        The keys stay in the stored metadata. They are left out of the embedded text
+        and of the text that the splitter measures against ``chunk_size``. Override
+        this when a metadata field can be long, so that it does not use the chunk
+        budget and push out the content of the item. The splitter measures the longer
+        of the embedding and LLM metadata text, so ``process_item()`` applies the keys
+        to both.
+
+        Returns:
+            list[str]: Metadata keys to exclude. Empty by default.
+        """
+        return []
+
     def get_extra_metadata(self, item: IngestionItem, content: str, metadata: dict[str, Any]) -> dict[str, Any]:
         """Hook for subclasses to provide additional metadata.
 
@@ -429,7 +444,13 @@ class IngestionJob(ABC):
             filtered_extra = {k: v for k, v in extra.items() if k not in BaseMetadataSchema.model_fields}
             metadata.update(filtered_extra)
 
-            doc = Document(text=raw_content, metadata=metadata)
+            excluded_keys = self.excluded_embed_metadata_keys()
+            doc = Document(
+                text=raw_content,
+                metadata=metadata,
+                excluded_embed_metadata_keys=list(excluded_keys),
+                excluded_llm_metadata_keys=list(excluded_keys),
+            )
 
             self.vector_manager.insert_documents([doc])
 

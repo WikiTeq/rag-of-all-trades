@@ -145,17 +145,20 @@ class AsanaIngestionJob(IngestionJob):
         return IngestionItemResult(IngestionItemStatus.SUCCESS, "\n\n".join(parts))
 
     def get_item_name(self, item: IngestionItem) -> str:
-        """Return a tracker key made of a hash of the source name and item ID, and the task GID.
+        """Return a tracker key made of the source name, a hash and the task GID.
 
-        Same scheme as the GitLab connector: the NUL separator keeps the pair
-        unambiguous, 128 bits make accidental collisions negligible, and the
-        digest comes first. Two sources never share a key, and the key does not
-        depend on how the source name sanitizes. Renaming a source changes every
+        The readable source slug comes first and the task GID last. The hash in the
+        middle follows the GitLab scheme: the NUL separator keeps the source name and
+        item ID pair unambiguous, and 128 bits make accidental collisions negligible.
+        Two sources never share a key, also when their slugs are equal or cut short.
+        The task title is not part of the key, because a rename would create a new
+        key and leave the old embeddings behind. Renaming a source changes every
         key, so its tasks are ingested again.
         """
         task = item.source_ref
         digest = hashlib.sha256(f"{self.source_name}\0{item.id}".encode()).hexdigest()[:32]
-        return f"asana_{digest}_{slugify(str(task.get('gid')))}"
+        source_slug = slugify(self.source_name, max_len=40)
+        return f"asana_{source_slug}_{digest}_{slugify(str(task.get('gid')))}"
 
     def get_item_checksum(self, item: IngestionItem) -> str | None:
         """Hash ``modified_at``, the metadata, the comment options and the comment text.
@@ -175,6 +178,10 @@ class AsanaIngestionJob(IngestionJob):
         key = f"{task.get('modified_at')}\n{self.load_comments}\n{self.max_comments}\n{metadata}\n{comments}"
         return hashlib.md5(key.encode(), usedforsecurity=False).hexdigest()
 
+    def excluded_embed_metadata_keys(self) -> list[str]:
+        """Keep the custom fields out of the embedded text and the chunk size budget."""
+        return ["custom_fields"]
+
     def get_extra_metadata(self, item: IngestionItem, _content: str, _metadata: dict[str, Any]) -> dict[str, Any]:
         """Return Asana-specific metadata fields. Empty values are omitted."""
         task = item.source_ref
@@ -192,7 +199,7 @@ class AsanaIngestionJob(IngestionJob):
         ]
         extra: dict[str, Any] = {
             "task_id": str(task.get("gid")),
-            "task_title": task.get("name") or "",
+            "title": task.get("name") or "",
             "url": task.get("permalink_url") or "",
             "completed": bool(task.get("completed")),
             "created_at": task.get("created_at") or "",

@@ -1218,8 +1218,9 @@ with the title, notes and comments.
   extra API request for each task, unless `load_comments` is `false`. A task is re-ingested when its `modified_at`,
   its metadata or its comment text changes, or when `load_comments` or `max_comments` changes.
 
-Metadata per task (empty values are omitted): `task_id`, `task_title`, `url`, `completed`, `created_at`, `due_on`,
-`tags`, `workspace_id`, `assignee`, `followers`, `projects`, `custom_fields`.
+Metadata per task (empty values are omitted): `task_id`, `title`, `url`, `completed`, `created_at`, `due_on`,
+`tags`, `workspace_id`, `assignee`, `followers`, `projects`, `custom_fields`. `custom_fields` stays in the stored
+metadata, but the splitter and the embedder ignore it, so many or long fields do not use the chunk size budget.
 
 ```yaml
 # config.yaml
