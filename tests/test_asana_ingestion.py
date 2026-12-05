@@ -3,6 +3,8 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from asana.rest import ApiException
+from llama_index.core.node_parser import SentenceSplitter
+from llama_index.core.schema import MetadataMode
 
 from tasks.asana_ingestion import AsanaIngestionJob
 from tasks.factory import IngestionJobFactory
@@ -275,8 +277,17 @@ class TestAsanaGetItemName(unittest.TestCase):
         item = IngestionItem(id=f"asana:{source}:task:{gid}", source_ref=_make_task(gid))
         return job.get_item_name(item)
 
-    def test_name_is_source_hash_then_gid(self):
-        self.assertRegex(self._name("asana1"), r"^asana_[0-9a-f]{32}_42$")
+    def test_name_is_source_slug_then_hash_then_gid(self):
+        self.assertRegex(self._name("asana1"), r"^asana_asana1_[0-9a-f]{32}_42$")
+
+    def test_name_has_readable_source_slug(self):
+        self.assertRegex(self._name("Team Web"), r"^asana_Team_Web_[0-9a-f]{32}_42$")
+
+    def test_renamed_task_keeps_its_name(self):
+        job = _make_job()
+        before = job.get_item_name(_item(_make_task("1", name="Old title")))
+        after = job.get_item_name(_item(_make_task("1", name="New title")))
+        self.assertEqual(before, after)
 
     def test_same_title_different_tasks_differ(self):
         job = _make_job()
@@ -298,6 +309,30 @@ class TestAsanaGetItemName(unittest.TestCase):
         self.assertLessEqual(len(a), 255)
         self.assertTrue(a.endswith("_1200000000000001"))
         self.assertNotEqual(a, b)
+        self.assertEqual(len(a.split("_")[1]), 40)
+
+
+class TestAsanaExcludedEmbedMetadataKeys(unittest.TestCase):
+    def test_custom_fields_are_excluded(self):
+        self.assertEqual(_make_job().excluded_embed_metadata_keys(), ["custom_fields"])
+
+    def test_long_custom_fields_do_not_use_the_chunk_budget(self):
+        job = _make_job()
+        job.metadata_tracker = MagicMock()
+        job.metadata_tracker.get_latest_record.return_value = None
+        job.vector_manager = MagicMock()
+        job._stories_api.get_stories_for_task.return_value = iter([])
+        fields = [{"name": f"Field {i}", "display_value": "x" * 200} for i in range(20)]
+
+        job.process_item(_item(_make_task(custom_fields=fields)))
+
+        (doc,) = job.vector_manager.insert_documents.call_args.args[0]
+        self.assertEqual(len(doc.metadata["custom_fields"]), 20)
+        nodes = SentenceSplitter(chunk_size=512, chunk_overlap=20).get_nodes_from_documents([doc])
+        self.assertIn("Users cannot log in.", "".join(n.get_content(metadata_mode=MetadataMode.EMBED) for n in nodes))
+        for node in nodes:
+            self.assertNotIn("Field 0", node.get_content(metadata_mode=MetadataMode.EMBED))
+            self.assertNotIn("Field 0", node.get_content(metadata_mode=MetadataMode.LLM))
 
 
 class TestAsanaGetExtraMetadata(unittest.TestCase):
@@ -308,7 +343,7 @@ class TestAsanaGetExtraMetadata(unittest.TestCase):
             meta,
             {
                 "task_id": "1200000000000001",
-                "task_title": "Fix login",
+                "title": "Fix login",
                 "url": "https://app.asana.com/0/222/1200000000000001",
                 "completed": False,
                 "created_at": "2026-04-01T09:00:00.000Z",
@@ -348,7 +383,7 @@ class TestAsanaGetExtraMetadata(unittest.TestCase):
         meta = job.get_extra_metadata(_item(task), "", {})
         self.assertEqual(
             meta,
-            {"task_id": "1200000000000001", "task_title": "Fix login", "completed": False, "workspace_id": "111"},
+            {"task_id": "1200000000000001", "title": "Fix login", "completed": False, "workspace_id": "111"},
         )
 
     def test_no_reserved_key_collisions(self):

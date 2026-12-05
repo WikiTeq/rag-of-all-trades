@@ -64,6 +64,27 @@ class TestIngestionJob:
         assert metadata["version"] == 1
         assert metadata["last_modified"] == "2024-01-01 00:00:00"
 
+    def test_excluded_embed_metadata_keys_default_is_empty(self, base_config):
+        assert DummyIngestionJob(base_config).excluded_embed_metadata_keys() == []
+
+    def test_process_item_applies_excluded_metadata_keys_to_document(self, base_config):
+        """The splitter measures the longer of the EMBED and LLM metadata, so both lists are set."""
+        job = DummyIngestionJob(base_config)
+        job.excluded_embed_metadata_keys = Mock(return_value=["custom"])
+        job.get_extra_metadata = Mock(return_value={"custom": "val"})
+        job.metadata_tracker = Mock()
+        job.vector_manager = Mock()
+        job.get_raw_content = Mock(return_value="content")
+        job.metadata_tracker.get_latest_record.return_value = None
+
+        job.process_item(IngestionItem(id="item-1", source_ref="src"))
+
+        args, _ = job.vector_manager.insert_documents.call_args
+        doc = args[0][0]
+        assert doc.excluded_embed_metadata_keys == ["custom"]
+        assert doc.excluded_llm_metadata_keys == ["custom"]
+        assert doc.metadata["custom"] == "val"
+
     def test_get_extra_metadata_merge(self, base_config):
         """Extra metadata from hook should be merged into final result."""
         job = DummyIngestionJob(base_config)
