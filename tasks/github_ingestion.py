@@ -26,25 +26,23 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 
-class GitHubFileMetadataSchema(BaseModel):
+class GitHubMetadataSchema(BaseModel):
     owner: str = Field(description="GitHub repository owner")
     repo: str = Field(description="GitHub repository name")
+    url: str = Field(description="GitHub web URL, empty when unavailable")
+    branch: str = Field(description="Configured branch, empty in commit mode")
+    commit_sha: str = Field(description="Configured commit SHA, empty in branch mode")
+
+
+class GitHubFileMetadataSchema(GitHubMetadataSchema):
     item_type: Literal["file"] = Field(description="GitHub item type")
     file_path: str = Field(description="Repository-relative file path, empty when unavailable")
     file_name: str = Field(description="File basename, empty when unavailable")
-    url: str = Field(description="GitHub file URL, empty when unavailable")
-    branch: str = Field(description="Configured branch, empty in commit mode")
-    commit_sha: str = Field(description="Configured commit SHA, empty in branch mode")
 
 
-class GitHubIssueMetadataSchema(BaseModel):
-    owner: str = Field(description="GitHub repository owner")
-    repo: str = Field(description="GitHub repository name")
+class GitHubIssueMetadataSchema(GitHubMetadataSchema):
     item_type: Literal["issue"] = Field(description="GitHub item type")
     issue_number: str = Field(description="Repository-local issue number as a string")
-    url: str = Field(description="GitHub issue URL, empty when unavailable")
-    branch: str = Field(description="Configured branch, empty in commit mode")
-    commit_sha: str = Field(description="Configured commit SHA, empty in branch mode")
     state: str | None = Field(default=None, description="Issue state, when available")
     labels: list[str] | None = Field(default=None, description="Issue label names, when available")
     assignee: str | None = Field(default=None, description="Assigned GitHub user's login, when available")
