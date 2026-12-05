@@ -81,6 +81,8 @@ class GitLabIngestionJob(IngestionJob):
         - config.issues_scope: Scope filter "created_by_me"/"assigned_to_me"/"all" (optional)
     """
 
+    metadata_schemas = (GitLabFileMetadataSchema, GitLabIssueMetadataSchema)
+
     @property
     def source_type(self) -> str:
         return "gitlab"

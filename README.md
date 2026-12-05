@@ -86,6 +86,20 @@ easily connect to an arbitrary number of data sources with pre-defined ingestion
 * Access the API at `:8000`
 * Access the API docs at `:8000/docs`
 
+## Metadata discovery
+
+`GET /api/v1/metadata` lists filter metadata declared by the ingestion connectors.
+It uses the same API key as `/api/v1/query` when configured. Each result has
+`source`, `name`, `type`, and `description`. The source is the stored connector
+type (e.g. `bookstack`), or `core` for fields shared across connectors.
+
+The catalog describes supported schemas, not the sources configured on a specific
+instance or values present in its index. Connectors that have not yet declared a
+schema and fields that depend on particular documents are not listed. Dates and
+date-times declared as such are reported as `date` and `date-time`; fields stored
+as ordinary strings are reported as `string`. To expose a new connector schema,
+list its model(s) in the ingestion job class's `metadata_schemas` tuple.
+
 ## API Authentication
 
 By default, the API endpoints require no authentication.

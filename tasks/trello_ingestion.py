@@ -69,6 +69,8 @@ class TrelloIngestionJob(IngestionJob):
         - config.max_comments: Maximum comments per card, newest first (optional, default 10)
     """
 
+    metadata_schemas = (TrelloMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "trello"

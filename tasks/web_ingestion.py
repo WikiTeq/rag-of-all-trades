@@ -94,6 +94,8 @@ class WebIngestionJob(IngestionJob):
         - config.max_pages: hard cap on total pages crawled (optional)
     """
 
+    metadata_schemas = (WebMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "web"
