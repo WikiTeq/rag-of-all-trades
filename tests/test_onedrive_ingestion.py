@@ -591,6 +591,17 @@ class TestOneDriveGetExtraMetadata(unittest.TestCase):
         self.assertEqual(extra["onedrive_file_name"], "report.pdf")
         self.assertNotIn("file_name", extra)
 
+    def test_metadata_preserves_missing_and_null_fields(self):
+        job = self._make_job()
+        for ref, expected in (
+            ({}, ""),
+            ({"name": None, "parent_path": None, "web_url": None}, None),
+        ):
+            with self.subTest(ref=ref):
+                item = IngestionItem(id="onedrive:drive-1:f1", source_ref=ref)
+                extra = job.get_extra_metadata(item, "", {})
+                self.assertEqual(extra, {"onedrive_file_name": expected, "file_path": expected, "web_url": expected})
+
     def test_includes_file_path_and_web_url(self):
         job = self._make_job()
         item = IngestionItem(

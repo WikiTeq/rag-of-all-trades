@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
+from pydantic import BaseModel, Field
 from trello import TrelloClient
 
 from tasks.base import IngestionJob
@@ -11,6 +12,19 @@ from utils.parse import parse_bool, parse_list, parse_timestamp
 from utils.text import slugify
 
 logger = logging.getLogger(__name__)
+
+
+class TrelloMetadataSchema(BaseModel):
+    card_id: str = Field(description="Trello card ID")
+    card_title: str = Field(description="Trello card title")
+    board_id: str = Field(description="Trello board ID")
+    board_name: str = Field(description="Trello board name")
+    url: str = Field(description="Trello card URL")
+    labels: list[str] = Field(description="Nonempty card label names in provider order")
+    due_date: str = Field(description="Due date as a string, empty when unavailable")
+    creation_date: str = Field(description="Creation date derived from the card ID, empty when unavailable")
+    list_id: str = Field(description="Trello list ID, empty when unavailable")
+    list_name: str = Field(description="Trello list name, empty when unavailable")
 
 
 class _TrelloClient(TrelloClient):
@@ -54,6 +68,8 @@ class TrelloIngestionJob(IngestionJob):
         - config.load_comments: Whether to include card comments (optional, default False)
         - config.max_comments: Maximum comments per card, newest first (optional, default 10)
     """
+
+    metadata_schemas = (TrelloMetadataSchema,)
 
     @property
     def source_type(self) -> str:
@@ -186,18 +202,18 @@ class TrelloIngestionJob(IngestionJob):
         label_names = [lbl.name for lbl in (card.labels or []) if lbl.name]
         creation_date = self._id_to_creation_date(card.id)
 
-        return {
-            "card_id": card.id,
-            "card_title": card.name,
-            "board_id": board.id,
-            "board_name": board.name,
-            "url": card.url,
-            "labels": label_names,
-            "due_date": str(getattr(card, "due_date", None) or getattr(card, "due", None) or ""),
-            "creation_date": str(creation_date) if creation_date else "",
-            "list_id": trello_list.id if trello_list else "",
-            "list_name": trello_list.name if trello_list else "",
-        }
+        return TrelloMetadataSchema(
+            card_id=card.id,
+            card_title=card.name,
+            board_id=board.id,
+            board_name=board.name,
+            url=card.url,
+            labels=label_names,
+            due_date=str(getattr(card, "due_date", None) or getattr(card, "due", None) or ""),
+            creation_date=str(creation_date) if creation_date else "",
+            list_id=trello_list.id if trello_list else "",
+            list_name=trello_list.name if trello_list else "",
+        ).model_dump()
 
     def _get_boards(self):
         """Return the list of Board objects to ingest."""

@@ -6,6 +6,7 @@ from typing import Any
 
 # Third-party imports
 import requests
+from pydantic import BaseModel, Field
 
 # Local imports
 from tasks.base import IngestionJob
@@ -16,6 +17,16 @@ from utils.parse import parse_timestamp
 from utils.text import html_to_markdown, slugify
 
 logger = logging.getLogger(__name__)
+
+
+class PipedriveMetadataSchema(BaseModel):
+    entity_type: str = Field(description="Pipedrive entity type, e.g. deals or persons")
+    pipedrive_id: str = Field(description="Pipedrive record ID as a string")
+    title: str = Field(description="Human-readable record title")
+    url: str = Field(description="Pipedrive app URL of the record")
+    add_time: str = Field(description="ISO timestamp when the record was created")
+    update_time: str = Field(description="ISO timestamp when the record was last updated")
+
 
 _MARKDOWN_LEADER_RE = re.compile(r"^[#*\->`~\s]+")
 
@@ -180,6 +191,8 @@ class PipedriveIngestionJob(IngestionJob):
         - config.filter_leads_filter_id: Pipedrive filter ID for leads (optional)
     """
 
+    metadata_schemas = (PipedriveMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "pipedrive"
@@ -335,14 +348,14 @@ class PipedriveIngestionJob(IngestionJob):
         record = item.source_ref["data"]
         entity_type = item.source_ref["type"]
 
-        extra = {
-            "entity_type": entity_type,
-            "pipedrive_id": str(record.get("id", "")),
-            "title": self._record_title(entity_type, record),
-            "url": self._build_record_url(entity_type, record),
-            "add_time": record.get("add_time", "") or "",
-            "update_time": record.get("update_time") or record.get("updated_at", "") or "",
-        }
+        extra = PipedriveMetadataSchema(
+            entity_type=entity_type,
+            pipedrive_id=str(record.get("id", "")),
+            title=self._record_title(entity_type, record),
+            url=self._build_record_url(entity_type, record),
+            add_time=record.get("add_time", "") or "",
+            update_time=record.get("update_time") or record.get("updated_at", "") or "",
+        ).model_dump()
 
         # Entity-specific metadata extensions
         extender = getattr(self, f"_extend_{entity_type}_metadata", None)

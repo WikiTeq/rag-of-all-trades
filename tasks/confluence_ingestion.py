@@ -6,6 +6,7 @@ from typing import Any
 
 # Third-party imports
 from llama_index.readers.confluence import ConfluenceReader
+from pydantic import BaseModel, Field
 
 # Local imports
 from tasks.base import IngestionJob
@@ -17,6 +18,14 @@ logger = logging.getLogger(__name__)
 
 # Discovery modes — exactly one must be set per source config
 _DISCOVERY_MODES = ("space_key", "page_ids", "page_label", "cql", "folder_id")
+
+
+class ConfluenceMetadataSchema(BaseModel):
+    url: str = Field(description="URL of the page in Confluence, empty when unavailable")
+    title: str = Field(description="Page title, empty when unavailable")
+    page_id: str = Field(description="Confluence page ID, empty when unavailable")
+    space_key: str = Field(description="Key of the space that contains the page, empty when unresolved")
+    status: str = Field(description="Page status from Confluence, e.g. current, empty when unavailable")
 
 
 class ConfluenceIngestionJob(IngestionJob):
@@ -58,6 +67,8 @@ class ConfluenceIngestionJob(IngestionJob):
         - config.include_children: Also load descendant pages (page_ids mode only, default false)
         - config.max_pages: Maximum pages to load (default 50)
     """
+
+    metadata_schemas = (ConfluenceMetadataSchema,)
 
     @property
     def source_type(self) -> str:
@@ -171,13 +182,13 @@ class ConfluenceIngestionJob(IngestionJob):
 
     def get_extra_metadata(self, item: IngestionItem, _content: str, _metadata: dict[str, Any]) -> dict[str, Any]:
         doc = item.source_ref
-        return {
-            "url": doc.metadata.get("url", "") or "",
-            "title": doc.metadata.get("title", "") or "",
-            "page_id": doc.metadata.get("page_id") or doc.metadata.get("id", "") or "",
-            "space_key": doc.metadata.get("space_key", "") or "",
-            "status": doc.metadata.get("status", "") or "",
-        }
+        return ConfluenceMetadataSchema(
+            url=doc.metadata.get("url", "") or "",
+            title=doc.metadata.get("title", "") or "",
+            page_id=doc.metadata.get("page_id") or doc.metadata.get("id", "") or "",
+            space_key=doc.metadata.get("space_key", "") or "",
+            status=doc.metadata.get("status", "") or "",
+        ).model_dump()
 
     def _fetch_page_info(self, page_id: str) -> tuple[datetime, str | None]:
         """Fetch last-modified timestamp and space_key for a page via the Confluence REST API.

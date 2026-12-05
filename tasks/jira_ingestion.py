@@ -5,6 +5,7 @@ from typing import Any
 from jira import JIRA
 from pyadf import Document as ADFDocument
 from pyadf import PyADFError
+from pydantic import BaseModel, Field
 
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
@@ -12,6 +13,18 @@ from utils.parse import parse_bool, parse_timestamp
 from utils.text import slugify
 
 logger = logging.getLogger(__name__)
+
+
+class JiraMetadataSchema(BaseModel):
+    url: str = Field(description="Browse URL of the Jira issue")
+    title: str = Field(description="Issue summary")
+    id: str = Field(coerce_numbers_to_str=True, description="Numeric Jira issue ID")
+    assignee: str = Field(description="Display name of the issue assignee, empty when unassigned")
+    reporter: str = Field(description="Display name of the issue reporter")
+    status: str = Field(description="Workflow status name")
+    labels: list[str] = Field(description="Labels applied to the issue")
+    project: str = Field(description="Project name the issue belongs to")
+    priority: str = Field(description="Priority name")
 
 
 class JiraIngestionJob(IngestionJob):
@@ -38,6 +51,8 @@ class JiraIngestionJob(IngestionJob):
           Jira Server / Data Center has no version 3 API and needs "2".
         - config.schedules: Celery schedule in seconds (optional)
     """
+
+    metadata_schemas = (JiraMetadataSchema,)
 
     @property
     def source_type(self) -> str:
@@ -248,17 +263,17 @@ class JiraIngestionJob(IngestionJob):
         issue = item.source_ref
         fields = issue.fields
 
-        return {
-            "url": item._metadata_cache.get("issue_url", ""),
-            "title": getattr(fields, "summary", "") or "",
-            "id": issue.id,
-            "assignee": self._safe_display_name(getattr(fields, "assignee", None)),
-            "reporter": self._safe_display_name(getattr(fields, "reporter", None)),
-            "status": self._safe_get(fields, "status", "name") or "",
-            "labels": list(getattr(fields, "labels", []) or []),
-            "project": self._safe_get(fields, "project", "name") or "",
-            "priority": self._safe_get(fields, "priority", "name") or "",
-        }
+        return JiraMetadataSchema(
+            url=item._metadata_cache.get("issue_url", ""),
+            title=getattr(fields, "summary", "") or "",
+            id=issue.id,
+            assignee=self._safe_display_name(getattr(fields, "assignee", None)),
+            reporter=self._safe_display_name(getattr(fields, "reporter", None)),
+            status=self._safe_get(fields, "status", "name") or "",
+            labels=list(getattr(fields, "labels", []) or []),
+            project=self._safe_get(fields, "project", "name") or "",
+            priority=self._safe_get(fields, "priority", "name") or "",
+        ).model_dump()
 
     # ------------------------------------------------------------------
     # Internal helpers

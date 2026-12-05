@@ -9,6 +9,7 @@ from typing import Any
 
 from llama_index.core.schema import Document
 from llama_index.readers.microsoft_sharepoint import SharePointReader, SharePointType
+from pydantic import BaseModel, Field
 
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
@@ -28,6 +29,13 @@ class _VideoSkipped(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+class SharePointMetadataSchema(BaseModel):
+    file_path: str | None = Field(description="SharePoint file or page path")
+    file_name: str | None = Field(description="File or page name")
+    url: str | None = Field(description="SharePoint web URL of the file or page")
+    title: str | None = Field(description="SharePoint page title, or file name when unavailable")
 
 
 class SharePointIngestionJob(IngestionJob):
@@ -68,6 +76,8 @@ class SharePointIngestionJob(IngestionJob):
     change is not enriched again, even if an embedded video changed. Switching ``transcribe_videos`` changes the
     checksum of every page, so each page is ingested once more.
     """
+
+    metadata_schemas = (SharePointMetadataSchema,)
 
     DEFAULT_MAX_VIDEO_MB = 500
     PAGE_VIDEOS_CHECKSUM_PREFIX = "videos:"
@@ -483,16 +493,18 @@ class SharePointIngestionJob(IngestionJob):
             info = item.source_ref
             file_path = info.get("file_path", "")
             file_name = Path(file_path).name if file_path else ""
-            return {
-                "file_path": file_path,
-                "file_name": file_name,
-                "url": info.get("url", ""),
-                "title": file_name,
-            }
+            return SharePointMetadataSchema(
+                file_path=file_path,
+                file_name=file_name,
+                url=info.get("url", ""),
+                title=file_name,
+            ).model_dump()
+
         doc = item.source_ref
-        return {
-            "file_path": doc.metadata.get("file_path", ""),
-            "file_name": doc.metadata.get("file_name", ""),
-            "url": doc.metadata.get("url", ""),
-            "title": doc.metadata.get("title", "") or doc.metadata.get("file_name", ""),
-        }
+        file_name = doc.metadata.get("file_name", "")
+        return SharePointMetadataSchema(
+            file_path=doc.metadata.get("file_path", ""),
+            file_name=file_name,
+            url=doc.metadata.get("url", ""),
+            title=doc.metadata.get("title", "") or file_name,
+        ).model_dump()

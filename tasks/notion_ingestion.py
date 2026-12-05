@@ -2,11 +2,13 @@
 import logging
 import time
 from collections.abc import Iterator
+from datetime import datetime
 from typing import Any
 
 # Third-party imports
 from notion_client import Client
 from notion_client.errors import APIResponseError
+from pydantic import BaseModel, Field
 
 # Local imports
 from tasks.base import IngestionJob
@@ -15,6 +17,20 @@ from utils.parse import parse_list, parse_timestamp
 from utils.text import slugify
 
 logger = logging.getLogger(__name__)
+
+
+class NotionMetadataSchema(BaseModel):
+    id: str = Field(description="ID of the Notion page")
+    title: str = Field(description="Notion page title, empty when unavailable")
+    url: str = Field(description="Notion page URL, derived from the page ID when unavailable")
+    created_time: datetime | None = Field(description="Page creation timestamp, or null when unavailable")
+    parent_type: str | None = Field(description="Notion parent type, or null when unavailable")
+    parent_id: str | None = Field(description="Parent ID, or null for workspace parents or when unavailable")
+    created_by: str | None = Field(description="Creator display name, or null when unresolved")
+    last_edited_by: str | None = Field(description="Last editor display name, or null when unresolved")
+    public_url: str | None = Field(
+        default=None, description="Public page URL, omitted when unavailable", exclude_if=lambda value: not value
+    )
 
 
 class NotionIngestionJob(IngestionJob):
@@ -33,6 +49,8 @@ class NotionIngestionJob(IngestionJob):
     If neither page_ids nor database_ids are provided, all accessible pages and
     databases in the workspace are ingested (load-all mode).
     """
+
+    metadata_schemas = (NotionMetadataSchema,)
 
     LOAD_MODE_ALL = "all"
     LOAD_MODE_SELECTIVE = "selective"
@@ -118,19 +136,18 @@ class NotionIngestionJob(IngestionJob):
         """Return Notion-specific metadata fields."""
         page_id: str = item.source_ref
         cache = item._metadata_cache
-        extra = {
-            "id": page_id,
-            "title": cache.get("title", ""),
-            "url": cache.get("url") or f"https://notion.so/{page_id.replace('-', '')}",
-            "created_time": cache.get("created_time"),
-            "parent_type": cache.get("parent_type"),
-            "parent_id": cache.get("parent_id"),
-            "created_by": cache.get("created_by"),
-            "last_edited_by": cache.get("last_edited_by"),
-        }
-        if cache.get("public_url"):
-            extra["public_url"] = cache["public_url"]
-        return extra
+        # Preserve nullable fields while omitting an unavailable public URL.
+        return NotionMetadataSchema(
+            id=page_id,
+            title=cache.get("title", ""),
+            url=cache.get("url") or f"https://notion.so/{page_id.replace('-', '')}",
+            created_time=cache.get("created_time"),
+            parent_type=cache.get("parent_type"),
+            parent_id=cache.get("parent_id"),
+            created_by=cache.get("created_by"),
+            last_edited_by=cache.get("last_edited_by"),
+            public_url=cache.get("public_url"),
+        ).model_dump()
 
     # ------------------------------------------------------------------
     # Internal helpers

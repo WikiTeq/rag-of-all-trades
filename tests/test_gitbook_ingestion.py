@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from tasks.gitbook_ingestion import (
     GitBookIngestionJob,
+    GitBookMetadataSchema,
     _flatten_pages,
 )
 from tasks.helper_classes.ingestion_item import IngestionItem
@@ -268,6 +269,33 @@ class TestGitBookGetExtraMetadata(unittest.TestCase):
         self.assertEqual(extra["page_title"], "Test Page")
         self.assertEqual(extra["page_url"], "https://app.gitbook.com/s/s1/page/p1")
         self.assertEqual(extra["parent_page_id"], "parent_p")
+
+    def test_schema_preserves_metadata_contract(self):
+        extra = self._extra(
+            id=123,
+            _parent_id=None,
+            linkTitle=None,
+            title=None,
+            urls=None,
+            description=None,
+            tags=None,
+            createdAt=None,
+            updatedAt=None,
+        )
+        expected = {
+            "space_id": "s1",
+            "page_id": "123",
+            "page_title": "",
+            "page_url": "",
+            "parent_page_id": "",
+            "description": "",
+            "tags": [],
+            "created_at": "",
+            "updated_at": "",
+        }
+        self.assertEqual(extra, expected)
+        self.assertEqual(list(extra), list(expected))
+        self.assertEqual(GitBookMetadataSchema.model_validate(extra).model_dump(), expected)
 
     def test_no_parent(self):
         self.assertEqual(self._extra()["parent_page_id"], "")

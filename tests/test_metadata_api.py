@@ -73,6 +73,28 @@ class MetadataApiTests(unittest.TestCase):
         for source in ("mediawiki", "s3", "serpapi", "web"):
             self.assertTrue(any(field_source == source for field_source, _ in fields))
 
+    def test_lists_newly_registered_connector_schemas(self):
+        fields = self.get_fields()
+        expected = {
+            "box": "box_file_id",
+            "confluence": "page_id",
+            "dropbox": "file_path",
+            "gitbook": "page_id",
+            "gitlab": "issue_number",
+            "jira": "assignee",
+            "notion": "public_url",
+            "onedrive": "onedrive_file_name",
+            "pipedrive": "pipedrive_id",
+            "sharepoint": "file_path",
+            "slack": "channel_id",
+            "trello": "card_id",
+        }
+        for source, field in expected.items():
+            with self.subTest(source=source):
+                self.assertIn((source, field), fields)
+        self.assertIn(("gitlab", "gitlab_file_name"), fields)
+        self.assertNotIn(("sharepoint", "file_name"), fields)
+
     def test_discovers_new_connector_schemas_and_serialized_names(self):
         with patch.dict(IngestionJobFactory._registry, {"sample": SampleConnector}):
             fields = self.get_fields()

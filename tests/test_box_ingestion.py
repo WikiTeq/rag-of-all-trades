@@ -577,10 +577,23 @@ class TestBoxIngestionJob(unittest.TestCase):
         job.convert_to_markdown = MagicMock(return_value="Converted text")
         job.get_raw_content(item)
         extra = job.get_extra_metadata(item, "content", {})
-        self.assertEqual(extra["box_file_id"], "meta1")
-        self.assertEqual(extra["box_file_name"], "doc.pdf")
-        self.assertEqual(extra["path_collection"], "All Files/Docs")
-        self.assertEqual(extra["box_file_url"], "https://app.box.com/file/meta1")
+        self.assertEqual(
+            extra,
+            {
+                "box_file_id": "meta1",
+                "box_file_name": "doc.pdf",
+                "path_collection": "All Files/Docs",
+                "box_file_url": "https://app.box.com/file/meta1",
+            },
+        )
+
+    def test_get_extra_metadata_empty_cache(self):
+        item = IngestionItem(id="box:empty", source_ref=_make_box_file())
+        extra = self._make_job().get_extra_metadata(item, "content", {})
+        self.assertEqual(
+            extra,
+            {"box_file_id": "", "box_file_name": "", "path_collection": "", "box_file_url": ""},
+        )
 
     def test_parse_kv_pairs(self):
         result = BoxIngestionJob._parse_kv_pairs("status=active,owner=alice")

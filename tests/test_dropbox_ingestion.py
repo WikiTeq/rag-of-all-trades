@@ -472,15 +472,21 @@ class TestDropboxGetExtraMetadata(unittest.TestCase):
             self.job = DropboxIngestionJob(_make_config())
 
     def test_metadata_includes_file_path(self):
-        item = IngestionItem(id="id:2", source_ref="/Engineering/notes.md")
-        meta = self.job.get_extra_metadata(item, "", {})
-        self.assertEqual(meta["file_path"], "/Engineering/notes.md")
+        entry = _make_file_entry("/Engineering/notes.md")
+        self.job.dbx.files_list_folder.return_value = _make_result([entry])
+        (item,) = self.job.list_items()
+
+        self.assertEqual(self.job.get_extra_metadata(item, "", {}), {"file_path": "/Engineering/notes.md"})
 
     def test_metadata_file_path_is_display_not_lower(self):
         item = IngestionItem(id="id:3", source_ref="/Engineering/Notes.md")
         item._metadata_cache["path_lower"] = "/engineering/notes.md"
         meta = self.job.get_extra_metadata(item, "", {})
         self.assertEqual(meta["file_path"], "/Engineering/Notes.md")
+
+    def test_metadata_keeps_file_path_when_display_path_is_missing(self):
+        item = IngestionItem(id="id:4", source_ref=None)
+        self.assertEqual(self.job.get_extra_metadata(item, "", {}), {"file_path": None})
 
 
 if __name__ == "__main__":

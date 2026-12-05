@@ -5,6 +5,8 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
 from utils.http import RetrySession
@@ -96,6 +98,18 @@ def _flatten_pages(pages: list[dict], parent_id: str | None = None) -> Iterator[
         yield from _flatten_pages(page.get("pages") or [], page.get("id"))
 
 
+class GitBookMetadataSchema(BaseModel):
+    space_id: str = Field(description="ID of the GitBook space containing the page")
+    page_id: str = Field(description="ID of the GitBook page")
+    page_title: str = Field(description="Page link title, falling back to the page title when unavailable")
+    page_url: str = Field(description="URL of the page in the GitBook app, empty when unavailable")
+    parent_page_id: str = Field(description="ID of the parent page, empty for top-level pages")
+    description: str = Field(description="Page description, empty when unavailable")
+    tags: list[str] = Field(description="Page tag slugs, empty when unavailable")
+    created_at: str = Field(description="Creation timestamp from GitBook, empty when unavailable")
+    updated_at: str = Field(description="Last update timestamp from GitBook, empty when unavailable")
+
+
 class GitBookIngestionJob(IngestionJob):
     """Ingestion connector for GitBook spaces.
 
@@ -106,6 +120,8 @@ class GitBookIngestionJob(IngestionJob):
         - config.space_ids: list of space IDs to ingest (optional, comma-separated
           string or list); if omitted, all spaces accessible to the token are ingested
     """
+
+    metadata_schemas = (GitBookMetadataSchema,)
 
     # The API prepends a YAML block (for example the page description) to the Markdown.
     _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
@@ -193,17 +209,17 @@ class GitBookIngestionJob(IngestionJob):
 
     def get_extra_metadata(self, item: IngestionItem, content: str, metadata: dict[str, Any]) -> dict[str, Any]:
         page = item.source_ref
-        return {
-            "space_id": page.get("_space_id", ""),
-            "page_id": str(page.get("id", "")),
-            "page_title": page.get("linkTitle") or page.get("title") or "",
-            "page_url": (page.get("urls") or {}).get("app") or "",
-            "parent_page_id": page.get("_parent_id") or "",
-            "description": page.get("description") or "",
-            "tags": self._tag_slugs(page.get("tags")),
-            "created_at": page.get("createdAt") or "",
-            "updated_at": page.get("updatedAt") or "",
-        }
+        return GitBookMetadataSchema(
+            space_id=page.get("_space_id", ""),
+            page_id=str(page.get("id", "")),
+            page_title=page.get("linkTitle") or page.get("title") or "",
+            page_url=(page.get("urls") or {}).get("app") or "",
+            parent_page_id=page.get("_parent_id") or "",
+            description=page.get("description") or "",
+            tags=self._tag_slugs(page.get("tags")),
+            created_at=page.get("createdAt") or "",
+            updated_at=page.get("updatedAt") or "",
+        ).model_dump()
 
     @staticmethod
     def _tag_slugs(tags: Any) -> list[str]:
