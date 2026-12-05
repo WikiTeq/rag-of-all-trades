@@ -425,17 +425,17 @@ class TestGitHubIngestionJob(unittest.TestCase):
         job = self._make_job()
         metadata = job.get_extra_metadata(item=item, _content="", _metadata={})
         self.assertEqual(
-            list(metadata.items()),
-            [
-                ("owner", "myorg"),
-                ("repo", "myrepo"),
-                ("item_type", "file"),
-                ("file_path", ""),
-                ("file_name", ""),
-                ("url", ""),
-                ("branch", "main"),
-                ("commit_sha", ""),
-            ],
+            metadata,
+            {
+                "owner": "myorg",
+                "repo": "myrepo",
+                "item_type": "file",
+                "file_path": "",
+                "file_name": "",
+                "url": "",
+                "branch": "main",
+                "commit_sha": "",
+            },
         )
 
     # ------------------------------------------------------------------
@@ -483,17 +483,17 @@ class TestGitHubIngestionJob(unittest.TestCase):
         job = self._make_job(include_issues=True)
         metadata = job.get_extra_metadata(item=item, _content="", _metadata={})
         self.assertEqual(
-            list(metadata.items()),
-            [
-                ("owner", "myorg"),
-                ("repo", "myrepo"),
-                ("item_type", "issue"),
-                ("issue_number", "9"),
-                ("url", "https://api.github.com/repos/myorg/myrepo/issues/9"),
-                ("branch", "main"),
-                ("commit_sha", ""),
-                ("labels", []),
-            ],
+            metadata,
+            {
+                "owner": "myorg",
+                "repo": "myrepo",
+                "item_type": "issue",
+                "issue_number": "9",
+                "url": "https://api.github.com/repos/myorg/myrepo/issues/9",
+                "branch": "main",
+                "commit_sha": "",
+                "labels": [],
+            },
         )
 
     # ------------------------------------------------------------------
