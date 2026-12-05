@@ -111,6 +111,12 @@ def _extract_body(msg: Message) -> str:
 
 
 class IMAPMetadataSchema(BaseModel):
+    """Metadata stored with each IMAP email document.
+
+    "from" is a Python keyword, so the attribute is named from_. The serialization alias
+    keeps the metadata key "from", so model_dump(by_alias=True) writes "from".
+    """
+
     subject: str = Field(description="Decoded Subject header, empty when absent")
     from_: str = Field(serialization_alias="from", description="Decoded From header, empty when absent")
     to: str = Field(description="Decoded To header, empty when absent")
