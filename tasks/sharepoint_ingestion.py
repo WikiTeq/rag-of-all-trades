@@ -86,7 +86,7 @@ class SharePointIngestionJob(IngestionJob):
 
     @property
     def content_format(self) -> str:
-        return "text"
+        return "markdown" if self.sharepoint_type == SharePointType.PAGE else "text"
 
     def __init__(self, config: dict):
         super().__init__(config)
@@ -274,14 +274,11 @@ class SharePointIngestionJob(IngestionJob):
             yield IngestionItem(id=item_id, source_ref=info, last_modified=last_modified)
 
     def _list_page_items(self) -> Iterator[IngestionItem]:
-        load_kwargs: dict[str, Any] = {
-            k: v
-            for k, v in {
-                "sharepoint_site_name": self.sharepoint_site_name,
-                "sharepoint_site_id": self.sharepoint_site_id,
-            }.items()
-            if v is not None
-        }
+        # SharePointReader.load_data() has no sharepoint_site_id parameter. The reader
+        # gets the site ID in its constructor.
+        load_kwargs: dict[str, Any] = {}
+        if self.sharepoint_site_name:
+            load_kwargs["sharepoint_site_name"] = self.sharepoint_site_name
 
         docs = self._reader.load_data(**load_kwargs)
         logger.info(f"[{self.source_name}] Loaded {len(docs)} page(s) from SharePoint")
@@ -317,7 +314,13 @@ class SharePointIngestionJob(IngestionJob):
             yield IngestionItem(id=item_id, source_ref=doc, last_modified=last_modified)
 
     def get_raw_content(self, item: IngestionItem) -> IngestionItemResult:
-        """Return document text; for file mode, downloads one file at a time."""
+        """Return document text; for file mode, downloads one file at a time.
+
+        For page mode, returns Markdown converted from the page HTML. The reader's own
+        text contains web-part JSON, because it removes HTML tags after it unescapes the
+        HTML. A failed fetch or conversion returns a FAIL result, so the pipeline keeps
+        the embeddings of the previous successful run.
+        """
         if self.sharepoint_type == SharePointType.DRIVE:
             if self.transcribe_videos and self._is_video_path(item.source_ref["file_path"]):
                 return self._get_drive_video_content(item)
@@ -325,9 +328,7 @@ class SharePointIngestionJob(IngestionJob):
             # The reader returns one document per sheet for Excel workbooks.
             pieces = ((doc.text or "").strip() for doc in docs)
             return self._text_result("\n\n".join(piece for piece in pieces if piece))
-        if self.transcribe_videos:
-            return self._append_page_video_transcripts(item.source_ref)
-        return self._text_result(item.source_ref.text or "")
+        return self._get_page_content(item.source_ref)
 
     @staticmethod
     def _text_result(text: str) -> IngestionItemResult:
@@ -335,6 +336,40 @@ class SharePointIngestionJob(IngestionJob):
         if text.strip():
             return IngestionItemResult(IngestionItemStatus.SUCCESS, text)
         return IngestionItemResult(IngestionItemStatus.FAIL, errors=("empty content",))
+
+    def _get_page_content(self, doc: Document) -> IngestionItemResult:
+        """Fetch the page HTML once, convert it to Markdown and append video transcripts when enabled."""
+        site_id = doc.metadata.get("site_id")
+        page_id = doc.metadata.get("page_id") or doc.id_
+        if not site_id or not page_id or ":" not in page_id:
+            return IngestionItemResult(
+                IngestionItemStatus.FAIL,
+                errors=(f"missing site_id or listId:itemId page_id (site_id={site_id!r}, page_id={page_id!r})",),
+            )
+        list_id = page_id.split(":", 1)[0]
+        try:
+            raw_html = self._reader.get_page_text(site_id=site_id, list_id=list_id, page_id=page_id).get("rawHtml")
+        except Exception as exc:
+            logger.exception("[%s] Failed to fetch HTML of page %r", self.source_name, page_id)
+            return IngestionItemResult(IngestionItemStatus.FAIL, errors=(f"page fetch failed: {exc}",))
+        raw_html = raw_html or ""
+        if self.transcribe_videos:
+            # Blank HTML has no videos, so it stays a retryable FAIL, as it did before MAIT-441.
+            return self._append_page_video_transcripts(doc, self._html_to_markdown(raw_html), raw_html)
+        if not raw_html.strip():
+            return IngestionItemResult(IngestionItemStatus.SUCCESS, "")
+        markdown = self._html_to_markdown(raw_html)
+        if not markdown.strip():
+            return IngestionItemResult(
+                IngestionItemStatus.FAIL, errors=(f"HTML to Markdown conversion gave no text for page {page_id!r}",)
+            )
+        return IngestionItemResult(IngestionItemStatus.SUCCESS, markdown)
+
+    def _html_to_markdown(self, raw_html: str) -> str:
+        if not raw_html.strip():
+            return ""
+        # Bytes input: convert_to_markdown() returns "" and not the HTML when conversion fails.
+        return self.convert_to_markdown(raw_html.encode("utf-8"), file_extension=".html")
 
     def get_item_checksum(self, item: IngestionItem) -> str | None:
         """Return the checksum that lets the pipeline skip unchanged items before any download.
@@ -392,18 +427,17 @@ class SharePointIngestionJob(IngestionJob):
         # A video without speech is a successful, empty result, as in the Directory connector.
         return IngestionItemResult(IngestionItemStatus.SUCCESS, transcript)
 
-    def _append_page_video_transcripts(self, doc: Document) -> IngestionItemResult:
-        """Return the page text followed by the transcript of each SharePoint-hosted video on the page.
+    def _append_page_video_transcripts(self, doc: Document, markdown: str, raw_html: str) -> IngestionItemResult:
+        """Return the page Markdown followed by the transcript of each SharePoint-hosted video on the page.
 
-        Any failure while finding or transcribing videos leaves the page text, and the transcripts
+        Any failure while finding or transcribing videos leaves the Markdown, and the transcripts
         that already succeeded, in the result. A page with no text whose videos all converted
         without speech returns an explicit empty SUCCESS, so the pipeline records it once.
         """
-        text = doc.text or ""
         sections: list[str] = []
         succeeded = failed = 0
         try:
-            succeeded, failed = self._collect_page_video_sections(doc, sections)
+            succeeded, failed = self._collect_page_video_sections(doc, raw_html, sections)
         except Exception as exc:
             logger.warning(
                 "[%s] Could not read videos of page %s (%s); indexing page text only",
@@ -412,21 +446,20 @@ class SharePointIngestionJob(IngestionJob):
                 type(exc).__name__,
             )
         if not sections:
-            if not text.strip() and succeeded and not failed:
+            if not markdown.strip() and succeeded and not failed:
                 return IngestionItemResult(IngestionItemStatus.SUCCESS, "")
-            return self._text_result(text)
-        return self._text_result("\n\n".join(part for part in (text.rstrip(), *sections) if part))
+            return self._text_result(markdown)
+        return self._text_result("\n\n".join(part for part in (markdown.rstrip(), *sections) if part))
 
-    def _collect_page_video_sections(self, doc: Document, sections: list[str]) -> tuple[int, int]:
+    def _collect_page_video_sections(self, doc: Document, raw_html: str, sections: list[str]) -> tuple[int, int]:
         """Append the section of each page video to ``sections``. Return how many videos succeeded and failed."""
         site_id = doc.metadata.get("site_id")
         page_id = doc.metadata.get("page_id") or doc.id_
         if not site_id or not page_id:
             logger.warning("[%s] Page %s has no site or page ID; skipping videos", self.source_name, doc.id_)
             return 0, 0
-        page = self._reader.get_page_text(site_id=site_id, list_id="", page_id=page_id)
         references = SharePointVideoReferences.parse(
-            page.get("rawHtml") or "",
+            raw_html,
             SharePointVideoReferences.allowed_hosts(site_id.split(",")[0]),
             self.VIDEO_EXTENSIONS,
         )
