@@ -51,6 +51,7 @@ easily connect to an arbitrary number of data sources with pre-defined ingestion
 * GitBook
 * Database (MySQL + PostgreSQL)
 * Fireflies
+* Asana
 
 ## Embeddings support
 
@@ -1206,6 +1207,47 @@ sources:
 WIKIJS1_BASE_URL=https://wiki.example.com
 WIKIJS1_API_TOKEN=your-wikijs-api-token
 WIKIJS1_SCHEDULES=3600
+```
+
+### Asana Connector
+
+The Asana connector ingests tasks from an Asana workspace or from a single project. Each task becomes one document
+with the title, notes and comments.
+
+- **Workspace mode** (`project_id` omitted): tasks of all non-archived projects the token can access. A task in several
+  projects is ingested once. Tasks that belong to no project are skipped.
+- **Project mode** (`project_id` set): tasks of that project only. The project must belong to `workspace_id`.
+- Comments are loaded newest first, up to `max_comments` per task. Set `load_comments: false` to skip them.
+- Every run lists all tasks and loads the comments of each task, so an edited comment is found. This makes one
+  extra API request for each task, unless `load_comments` is `false`. A task is re-ingested when its `modified_at`,
+  its metadata or its comment text changes, or when `load_comments` or `max_comments` changes.
+
+Metadata per task (empty values are omitted): `task_id`, `title`, `url`, `completed`, `created_at`, `due_on`,
+`tags`, `workspace_id`, `assignee`, `followers`, `projects`, `custom_fields`. `custom_fields` stays in the stored
+metadata, but the splitter and the embedder ignore it, so many or long fields do not use the chunk size budget.
+
+```yaml
+# config.yaml
+
+sources:
+  - type: "asana"
+    name: "asana-workspace-1"
+    config:
+      asana_token: "${ASANA1_TOKEN}"
+      workspace_id: "${ASANA1_WORKSPACE_ID}"
+      #project_id: "${ASANA1_PROJECT_ID}"  # optional; omit to ingest the whole workspace
+      #load_comments: true                  # optional, default true
+      #max_comments: 10                     # optional, default 10; newest comments first
+      schedules: "${ASANA1_SCHEDULES}"
+```
+
+```dotenv
+# .env
+
+ASANA1_TOKEN=your-asana-personal-access-token
+ASANA1_WORKSPACE_ID=1234567890
+#ASANA1_PROJECT_ID=9876543210
+ASANA1_SCHEDULES=3600
 ```
 
 ## Video transcription
