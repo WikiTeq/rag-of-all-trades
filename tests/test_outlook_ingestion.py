@@ -372,7 +372,7 @@ class TestOutlookGetExtraMetadata(unittest.TestCase):
             ],
         )
 
-    def test_null_sender_address_is_retained(self):
+    def test_null_sender_address_defaults_to_empty_string(self):
         email = {
             "from": {"emailAddress": {"address": None}},
             "subject": None,
@@ -386,7 +386,7 @@ class TestOutlookGetExtraMetadata(unittest.TestCase):
                 "user_email": "user@company.com",
                 "folder": "Inbox",
                 "subject": "",
-                "sender": None,
+                "sender": "",
                 "received_at": "",
                 "web_link": "",
             },

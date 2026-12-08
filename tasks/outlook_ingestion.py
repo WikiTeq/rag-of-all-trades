@@ -49,7 +49,7 @@ class OutlookMetadataSchema(BaseModel):
     user_email: str = Field(description="Email address of the configured mailbox")
     folder: str = Field(description="Configured mail folder")
     subject: str = Field(description="Message subject, empty when unavailable")
-    sender: str | None = Field(description="Sender address, empty when missing or null when explicitly null")
+    sender: str = Field(description="Sender address, empty when unavailable")
     received_at: str = Field(description="Graph message receipt timestamp, empty when unavailable")
     web_link: str = Field(description="Outlook web link to the message, empty when unavailable")
 
@@ -303,9 +303,9 @@ class OutlookIngestionJob(IngestionJob):
         ).model_dump()
 
     @staticmethod
-    def _extract_sender(email: dict) -> str | None:
+    def _extract_sender(email: dict) -> str:
         try:
-            return email["from"]["emailAddress"]["address"]
+            return email["from"]["emailAddress"]["address"] or ""
         except (KeyError, TypeError):
             return ""
 
