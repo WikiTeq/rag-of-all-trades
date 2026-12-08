@@ -25,6 +25,8 @@ class DropboxMetadataSchema(BaseModel):
 class DropboxIngestionJob(IngestionJob):
     """Ingestion job for Dropbox files using the official Dropbox Python SDK."""
 
+    metadata_schemas = (DropboxMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "dropbox"

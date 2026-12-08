@@ -81,6 +81,27 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/metadata:
+    get:
+      tags:
+      - Applications APIs
+      summary: Discover Metadata
+      description: List filter metadata fields declared by supported ingestion connectors.
+      operationId: discover_metadata_api_v1_metadata_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/MetadataField'
+                type: array
+                title: Response Discover Metadata Api V1 Metadata Get
+        '401':
+          description: Invalid or missing API key
+      security:
+      - HTTPBearer: []
 components:
   schemas:
     HTTPValidationError:
@@ -119,6 +140,31 @@ components:
       - operator
       - value
       title: ListMetadataFilter
+    MetadataField:
+      properties:
+        source:
+          type: string
+          title: Source
+          description: Stored connector type, or 'core' for fields shared by all connectors
+        name:
+          type: string
+          title: Name
+          description: Stored field name
+        type:
+          type: string
+          title: Type
+          description: Field type, with alternatives separated by '|'
+        description:
+          type: string
+          title: Description
+          description: Description from the metadata schema
+      type: object
+      required:
+      - source
+      - name
+      - type
+      - description
+      title: MetadataField
     ScalarMetadataFilter:
       properties:
         name:

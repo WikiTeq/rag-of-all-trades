@@ -18,6 +18,8 @@ class SerpAPIMetadataSchema(BaseModel):
 
 
 class SerpAPIIngestionJob(IngestionJob):
+    metadata_schemas = (SerpAPIMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "serpapi"

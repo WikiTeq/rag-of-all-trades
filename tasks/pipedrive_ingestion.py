@@ -191,6 +191,8 @@ class PipedriveIngestionJob(IngestionJob):
         - config.filter_leads_filter_id: Pipedrive filter ID for leads (optional)
     """
 
+    metadata_schemas = (PipedriveMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "pipedrive"
