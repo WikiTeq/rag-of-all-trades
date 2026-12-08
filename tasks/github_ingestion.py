@@ -3,7 +3,7 @@ import logging
 import re
 from collections.abc import Iterator
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 # Third-party imports
 from llama_index.core.async_utils import asyncio_run
@@ -14,6 +14,7 @@ from llama_index.readers.github import (
     GitHubRepositoryIssuesReader,
     GithubRepositoryReader,
 )
+from pydantic import BaseModel, Field
 
 # Local imports
 from tasks.base import IngestionJob
@@ -23,6 +24,29 @@ from utils.parse import parse_bool, parse_list, parse_timestamp
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
+
+
+class GitHubMetadataSchema(BaseModel):
+    owner: str = Field(description="GitHub repository owner")
+    repo: str = Field(description="GitHub repository name")
+    url: str = Field(description="GitHub web URL, empty when unavailable")
+    branch: str = Field(description="Configured branch, empty in commit mode")
+    commit_sha: str = Field(description="Configured commit SHA, empty in branch mode")
+
+
+class GitHubFileMetadataSchema(GitHubMetadataSchema):
+    item_type: Literal["file"] = Field(description="GitHub item type")
+    file_path: str = Field(description="Repository-relative file path, empty when unavailable")
+    file_name: str = Field(description="File basename, empty when unavailable")
+
+
+class GitHubIssueMetadataSchema(GitHubMetadataSchema):
+    item_type: Literal["issue"] = Field(description="GitHub item type")
+    issue_number: str = Field(description="Repository-local issue number as a string")
+    state: str | None = Field(default=None, description="Issue state, when available")
+    labels: list[str] | None = Field(default=None, description="Issue label names, when available")
+    assignee: str | None = Field(default=None, description="Assigned GitHub user's login, when available")
+    closed_at: str | None = Field(default=None, description="Issue closure timestamp, when available")
 
 
 class GitHubIngestionJob(IngestionJob):
@@ -293,33 +317,31 @@ class GitHubIngestionJob(IngestionJob):
         doc = item.source_ref
         doc_metadata = doc.metadata or {}
 
-        is_issue = ":issue:" in item.id
-        if is_issue:
-            url = doc_metadata.get("source", doc_metadata.get("url", ""))
-            extra: dict[str, Any] = {
-                "owner": self.owner,
-                "repo": self.repo,
-                "item_type": "issue",
-                "issue_number": doc.doc_id,
-                "url": url,
-                "branch": self.branch or "",
-                "commit_sha": self.commit_sha or "",
-            }
-            for field in ("state", "labels", "assignee", "closed_at"):
-                if doc_metadata.get(field) is not None:
-                    extra[field] = doc_metadata[field]
-            return extra
-        else:
-            return {
-                "owner": self.owner,
-                "repo": self.repo,
-                "item_type": "file",
-                "file_path": doc_metadata.get("file_path", ""),
-                "file_name": doc_metadata.get("file_name", ""),
-                "url": doc_metadata.get("url", ""),
-                "branch": self.branch or "",
-                "commit_sha": self.commit_sha or "",
-            }
+        if ":issue:" in item.id:
+            return GitHubIssueMetadataSchema(
+                owner=self.owner,
+                repo=self.repo,
+                item_type="issue",
+                issue_number=doc.doc_id,
+                url=doc_metadata.get("source", doc_metadata.get("url", "")),
+                branch=self.branch or "",
+                commit_sha=self.commit_sha or "",
+                state=doc_metadata.get("state"),
+                labels=doc_metadata.get("labels"),
+                assignee=doc_metadata.get("assignee"),
+                closed_at=doc_metadata.get("closed_at"),
+            ).model_dump(exclude_none=True)
+
+        return GitHubFileMetadataSchema(
+            owner=self.owner,
+            repo=self.repo,
+            item_type="file",
+            file_path=doc_metadata.get("file_path", ""),
+            file_name=doc_metadata.get("file_name", ""),
+            url=doc_metadata.get("url", ""),
+            branch=self.branch or "",
+            commit_sha=self.commit_sha or "",
+        ).model_dump()
 
     # ------------------------------------------------------------------
     # Internal helpers
