@@ -245,6 +245,11 @@ components:
             type: array
           - type: 'null'
           title: Metadata Filters
+        similarity_cutoff:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Similarity Cutoff
       type: object
       required:
       - query
@@ -279,6 +284,11 @@ components:
           minimum: 1.0
           title: Top K
           default: 20
+        similarity_cutoff:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Similarity Cutoff
       type: object
       required:
       - query
