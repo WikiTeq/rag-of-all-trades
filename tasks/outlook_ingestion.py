@@ -269,7 +269,7 @@ class OutlookIngestionJob(IngestionJob):
         """Format a raw Graph API email dict as Markdown."""
         email = item.source_ref
         subject = email.get("subject") or "(no subject)"
-        sender = self._extract_sender(email)
+        sender = self._extract_sender(email) or ""
         received = email.get("receivedDateTime", "")
         body_obj = email.get("body") or {}
         body = body_obj.get("content") or ""
@@ -297,17 +297,17 @@ class OutlookIngestionJob(IngestionJob):
             user_email=self.user_email,
             folder=self.folder,
             subject=email.get("subject") or "",
-            sender=self._extract_sender(email),
+            sender=self._extract_sender(email) or "",
             received_at=email.get("receivedDateTime") or "",
             web_link=email.get("webLink") or "",
         ).model_dump()
 
     @staticmethod
-    def _extract_sender(email: dict) -> str:
+    def _extract_sender(email: dict) -> str | None:
         try:
-            return email["from"]["emailAddress"]["address"] or ""
+            return email["from"]["emailAddress"]["address"]
         except (KeyError, TypeError):
-            return ""
+            return None
 
     @staticmethod
     def _parse_datetime(value: str | None) -> datetime | None:
