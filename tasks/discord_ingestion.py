@@ -24,7 +24,10 @@ THREAD_TYPES = {10, 11, 12}
 MESSAGE_CONTAINER_TYPES = {CHANNEL_TEXT, CHANNEL_ANNOUNCEMENT}
 THREAD_CONTAINER_TYPES = {CHANNEL_TEXT, CHANNEL_ANNOUNCEMENT, CHANNEL_FORUM, CHANNEL_MEDIA}
 PRIVATE_THREAD_PARENT_TYPES = {CHANNEL_TEXT}
-INGESTED_MESSAGE_TYPES = {0, 19, 20, 23}  # DEFAULT, REPLY, CHAT_INPUT_COMMAND, CONTEXT_MENU_COMMAND
+MESSAGE_TYPE_REPLY = 19
+MESSAGE_TYPE_THREAD_STARTER = 21
+# DEFAULT, REPLY, CHAT_INPUT_COMMAND, THREAD_STARTER_MESSAGE, CONTEXT_MENU_COMMAND
+INGESTED_MESSAGE_TYPES = {0, MESSAGE_TYPE_REPLY, 20, MESSAGE_TYPE_THREAD_STARTER, 23}
 PAGE_SIZE = 100
 EMPTY_MESSAGES_BEFORE_WARNING = 5
 ACTIVE_THREADS_LABEL = "active threads"
@@ -561,8 +564,13 @@ class DiscordIngestionJob(IngestionJob):
         thread_name = channel.get("name") if is_thread else None
 
         author = message.get("author") or {}
+        content_message = message
+        if message.get("type") == MESSAGE_TYPE_THREAD_STARTER:
+            # A thread started from an existing message has no content: the text is in the referenced message.
+            content_message = message.get("referenced_message") or {}
+            author = content_message.get("author") or author
         author_name = author.get("global_name") or author.get("username") or ""
-        text = self._render_message(message, author_name, channel_name, thread_name)
+        text = self._render_message(content_message, author_name, channel_name, thread_name)
         if not text:
             return None
 
@@ -572,6 +580,7 @@ class DiscordIngestionJob(IngestionJob):
         created = message.get("timestamp")
         edited = message.get("edited_timestamp")
         referenced = message.get("message_reference") or {}
+        is_reply = message.get("type") == MESSAGE_TYPE_REPLY
         return IngestionItem(
             id=f"discord:{self.source_name}:{message_id}",
             source_ref={
@@ -586,7 +595,7 @@ class DiscordIngestionJob(IngestionJob):
                 "author_is_bot": bool(author.get("bot")),
                 "created_at": created,
                 "edited_at": edited,
-                "reply_to_message_id": referenced.get("message_id") if message.get("type") == 19 else None,
+                "reply_to_message_id": referenced.get("message_id") if is_reply else None,
                 "url": f"https://discord.com/channels/{guild_id}/{location_id}/{message_id}",
                 "text": text,
             },
@@ -629,7 +638,7 @@ class DiscordIngestionJob(IngestionJob):
         header = f"{author_name or 'Unknown user'} in {location}"
         replied_to = (message.get("referenced_message") or {}).get("author") or {}
         reply_name = replied_to.get("global_name") or replied_to.get("username")
-        if message.get("type") == 19 and reply_name:
+        if message.get("type") == MESSAGE_TYPE_REPLY and reply_name:
             header += f" (reply to {reply_name})"
         return header + ":\n" + "\n".join(parts)
 

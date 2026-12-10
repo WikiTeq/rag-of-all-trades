@@ -569,7 +569,6 @@ class TestDiscordIngestionJob(unittest.TestCase):
     def test_system_messages_are_skipped_and_replies_are_kept(self):
         messages = [
             _message(1, "Alice joined", msg_type=7),
-            _message(2, "", msg_type=21),
             _message(
                 3,
                 "I agree",
@@ -585,6 +584,27 @@ class TestDiscordIngestionJob(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].source_ref["reply_to_message_id"], _msg_id(0))
         self.assertEqual(job.get_raw_content(items[0]), "bob in #general (reply to Alice A.):\nI agree")
+
+    def test_thread_starter_message_renders_the_referenced_post_under_its_author(self):
+        starter = _message(
+            1,
+            "",
+            author=USER_BOB,
+            msg_type=21,
+            referenced_message=_message(0, "Kick-off post", author=USER_ALICE),
+        )
+        thread = _thread(THREAD_ACTIVE, "Release plan", GENERAL, archive_timestamp=None)
+        self._guild_with_general(messages=[], active=[thread])
+        self.discord.set(f"/channels/{THREAD_ACTIVE}/messages", [starter])
+        job = self._make_job()
+        items = self._items(job)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].source_ref["thread_id"], THREAD_ACTIVE)
+        self.assertEqual(job.get_raw_content(items[0]), "Alice A. in #general / Release plan:\nKick-off post")
+
+    def test_thread_starter_message_without_referenced_post_is_skipped(self):
+        self._guild_with_general(messages=[_message(1, "", msg_type=21)])
+        self.assertEqual(self._items(self._make_job()), [])
 
     def test_application_command_responses_are_kept(self):
         self._guild_with_general(
