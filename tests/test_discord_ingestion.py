@@ -224,6 +224,8 @@ class TestDiscordIngestionJob(unittest.TestCase):
     def test_explicit_channel_history_denied_fails(self):
         self.discord.set(f"/channels/{GENERAL}", _channel(GENERAL, "general"))
         self.discord.set(f"/channels/{GENERAL}/messages", DiscordAPIError("Missing Access", status=403))
+        self.discord.set(f"/guilds/{GUILD}/threads/active", {"threads": []})
+        self._no_archives(GENERAL)
         job = self._make_job(guild_ids=[], channel_ids=[GENERAL])
         with self.assertRaises(DiscordAPIError):
             self._items(job)
@@ -693,6 +695,19 @@ class TestDiscordIngestionJob(unittest.TestCase):
         self.assertEqual(
             job.get_raw_content(self._items(job)[0]),
             "Alice A. in #general:\nHi @bob and @Alice A., see #random <#999> and <@&777> <@888>",
+        )
+
+    def test_thread_mention_in_parent_message_is_resolved_to_the_thread_name(self):
+        thread = _thread(THREAD_ACTIVE, "Release plan", GENERAL, archive_timestamp=None)
+        archived = _thread(THREAD_ARCHIVED, "Old topic", GENERAL)
+        message = _message(1, f"See <#{THREAD_ACTIVE}> and <#{THREAD_ARCHIVED}>")
+        self._guild_with_general(messages=[message], active=[thread])
+        self.discord.set(f"/channels/{GENERAL}/threads/archived/public", {"threads": [archived], "has_more": False})
+        self.discord.set(f"/channels/{THREAD_ACTIVE}/messages", [])
+        self.discord.set(f"/channels/{THREAD_ARCHIVED}/messages", [])
+        job = self._make_job()
+        self.assertEqual(
+            job.get_raw_content(self._items(job)[0]), "Alice A. in #general:\nSee #Release plan and #Old topic"
         )
 
     def test_attachments_are_listed_by_name_and_embeds_by_text_without_urls(self):

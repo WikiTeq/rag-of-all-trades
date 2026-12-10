@@ -270,11 +270,13 @@ class DiscordIngestionJob(IngestionJob):
         if channel_type in THREAD_TYPES:
             yield from self._yield_messages(channel, None, explicit=True)
             return
+        # List the threads first so that their names are known when the parent messages mention them.
+        threads = list(self._discover_threads(channel, explicit))
         if channel_type in MESSAGE_CONTAINER_TYPES:
             yield from self._yield_messages(channel, None, explicit=explicit)
         else:
             self._outcomes.setdefault(channel.get("id"), _ChannelOutcome())
-        for thread in self._discover_threads(channel, explicit):
+        for thread in threads:
             yield from self._yield_messages(thread, channel, explicit=False)
 
     def get_raw_content(self, item: IngestionItem) -> str:
