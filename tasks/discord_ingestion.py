@@ -28,6 +28,8 @@ MESSAGE_TYPE_REPLY = 19
 MESSAGE_TYPE_THREAD_STARTER = 21
 # DEFAULT, REPLY, CHAT_INPUT_COMMAND, THREAD_STARTER_MESSAGE, CONTEXT_MENU_COMMAND
 INGESTED_MESSAGE_TYPES = {0, MESSAGE_TYPE_REPLY, 20, MESSAGE_TYPE_THREAD_STARTER, 23}
+# Discord requires "DiscordBot ($url, $versionNumber)" at the start of the User-Agent of every API request.
+DISCORD_USER_AGENT = "DiscordBot (https://github.com/WikiTeq/rag-of-all-trades, 1.0)"
 PAGE_SIZE = 100
 EMPTY_MESSAGES_BEFORE_WARNING = 5
 ACTIVE_THREADS_LABEL = "active threads"
@@ -74,13 +76,14 @@ class DiscordClient:
         max_retries: int = 5,
         timeout: float = 30,
         max_wait: float = 120,
+        user_agent: str = DISCORD_USER_AGENT,
     ) -> None:
-        """Create the HTTP session with the bot token and retry limits."""
+        """Create the HTTP session with the bot token, the User-Agent and the retry limits."""
         self.max_retries = max_retries
         self.timeout = timeout
         self.max_wait = max_wait
         self._session = requests.Session()
-        self._session.headers.update({"Authorization": f"Bot {token}", "User-Agent": "rag-of-all-trades-discord"})
+        self._session.headers.update({"Authorization": f"Bot {token}", "User-Agent": user_agent})
 
     def close(self) -> None:
         """Close the underlying HTTP session."""
@@ -231,7 +234,7 @@ class DiscordIngestionJob(IngestionJob):
         if not self.guild_ids and not self.channel_ids:
             raise ValueError("At least one of guild_ids or channel_ids is required in Discord connector config")
 
-        self._client = DiscordClient(self.bot_token)
+        self._client = DiscordClient(self.bot_token, user_agent=DISCORD_USER_AGENT)
         self._channel_names: dict[str, str] = {}
         self._reset_run_state()
 

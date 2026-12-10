@@ -5,7 +5,13 @@ from unittest.mock import MagicMock, Mock, patch
 
 import requests
 
-from tasks.discord_ingestion import DiscordAPIError, DiscordAuthError, DiscordClient, DiscordIngestionJob
+from tasks.discord_ingestion import (
+    DISCORD_USER_AGENT,
+    DiscordAPIError,
+    DiscordAuthError,
+    DiscordClient,
+    DiscordIngestionJob,
+)
 from tasks.factory import IngestionJobFactory
 
 GUILD = "1100000000000000001"
@@ -173,6 +179,10 @@ class TestDiscordIngestionJob(unittest.TestCase):
         self.assertEqual(from_env.guild_ids, [GUILD, OTHER_GUILD])
         self.assertEqual(from_yaml.channel_ids, [GENERAL])
         self.assertEqual(from_env.channel_ids, [GENERAL])
+
+    def test_client_is_built_with_the_discord_user_agent(self):
+        self._make_job()
+        self.assertEqual(self.mock_client_class.call_args.kwargs["user_agent"], DISCORD_USER_AGENT)
 
     def test_factory_creates_discord_job(self):
         job = IngestionJobFactory.create("discord", _make_config())
@@ -851,6 +861,18 @@ class TestDiscordClient(unittest.TestCase):
 
     def test_sends_bot_authorization_header(self):
         self.assertEqual(self.session.headers.update.call_args[0][0]["Authorization"], "Bot secret-token")
+
+    def test_sends_discord_bot_user_agent_by_default(self):
+        self.assertRegex(
+            self.session.headers.update.call_args[0][0]["User-Agent"],
+            r"^DiscordBot \(https://\S+, \d+(\.\d+)*\)$",
+        )
+
+    def test_sends_the_given_user_agent(self):
+        DiscordClient("secret-token", user_agent="DiscordBot (https://example.com, 2.0)")
+        self.assertEqual(
+            self.session.headers.update.call_args[0][0]["User-Agent"], "DiscordBot (https://example.com, 2.0)"
+        )
 
     def test_close_closes_the_session(self):
         self.client.close()
