@@ -77,6 +77,22 @@ class TestMetadataFilterItemSchema:
         with pytest.raises(ValidationError):
             _filter_adapter.validate_python({"name": name, "operator": "EQ", "value": "val"})
 
+    @pytest.mark.parametrize("operator", ["EQ", "IN"])
+    def test_acl_name_rejected(self, operator):
+        value = "bob@example.com" if operator == "EQ" else ["bob@example.com"]
+        with pytest.raises(ValidationError, match="acl"):
+            _filter_adapter.validate_python({"name": "acl", "operator": operator, "value": value})
+
+    @pytest.mark.parametrize("name", ["_node_content", "_NODE_CONTENT"])
+    def test_node_content_name_rejected(self, name):
+        with pytest.raises(ValidationError, match="not allowed"):
+            _filter_adapter.validate_python({"name": name, "operator": "TEXT_MATCH", "value": "bob@example.com"})
+
+    @pytest.mark.parametrize("name", ["acl\n", "field\n"])
+    def test_name_with_trailing_newline_rejected(self, name):
+        with pytest.raises(ValidationError, match="invalid characters"):
+            _filter_adapter.validate_python({"name": name, "operator": "EQ", "value": "val"})
+
     @pytest.mark.parametrize("name", ["field", "field_name", "field-name", "field.name", "Field123", "field name"])
     def test_valid_name_accepted(self, name):
         item = _filter_adapter.validate_python({"name": name, "operator": "EQ", "value": "val"})
@@ -455,3 +471,19 @@ class TestSimilarityCutoffSchema:
     def test_out_of_range_rejected(self, value):
         with pytest.raises(ValidationError):
             QueryRequest(query="test", similarity_cutoff=value)
+
+
+class TestBuildReferences:
+    def test_extras_exclude_acl_and_reserved_keys(self):
+        node = _DummyNodeWithScore("text")
+        node.node.metadata = {
+            "source_name": "s",
+            "title": "t",
+            "acl": ["bob@example.com"],
+            "_node_content": '{"metadata": {"acl": ["bob@example.com"]}}',
+            "author": "alice",
+        }
+
+        refs = RAGQueryEngine.build_references([node])
+
+        assert refs[0]["extras"] == {"author": "alice"}

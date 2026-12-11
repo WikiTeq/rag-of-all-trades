@@ -1282,8 +1282,53 @@ The following parameters are supported by all connector types:
 | `enabled` | bool | `true` | Set to `false` to skip this connector entirely — no Celery task or Beat schedule is registered. |
 | `schedules` | string | — | Cron expression or interval (in seconds) defining how often the connector runs. |
 | `request_delay` | float | `0` | Delay in seconds between processing each item. Useful for rate-limiting requests to external APIs. |
+| `acl_owner` | string | — | Email added to a document's ACL when the connector resolves an empty ACL (see [ACL support](#acl-support)). Only used when `ENABLE_ACL=true`. |
 
 > Environment variables (`${...}`) in the config file are evaluated at runtime.
+
+### ACL support
+
+Connectors may resolve and store an access control list (ACL) per document,
+gated behind the `ENABLE_ACL` environment variable (default `false`). When
+disabled, ACL resolution is skipped entirely and no `acl` field is stored.
+
+A connector can implement `get_acl_list()` to resolve the flat list of email
+identities allowed to access a document, or `['*']` for a publicly accessible
+document. The method is optional and independent of the flag; the flag only
+decides whether the result is stored. The resolved list is sanitized (trimmed,
+lowercased, de-duplicated, sorted) and stored under the `acl` key in document
+metadata — excluded from both the LLM context and the embedding text, so it
+never affects retrieval or generation. The `acl` key is also left out of the
+`extras` field in query, rephrase and MCP responses.
+
+ACL rules:
+
+- Missing or empty `acl` — the document is fully private (no one has access).
+- `acl` containing `*` — the document is public (everyone has access).
+- `acl` containing specific emails — only those identities have access.
+- If a connector resolves an empty ACL and `acl_owner` is configured, the
+  document's ACL falls back to `[acl_owner]` instead of staying empty (this
+  models a connector's acting user owning a document that would otherwise be
+  inaccessible even to them, e.g. a personal Google Drive file). This
+  fallback does not apply if ACL resolution fails.
+- If ACL resolution fails (the hook raises, returns something other than a
+  list, or returns `*` together with emails), the ingestion run logs an error
+  and keeps the ACL already stored for the document. On the first ingest there
+  is nothing stored, so the ACL is empty (private).
+- When a document's ACL changes on the remote source, the next ingestion run
+  re-ingests the document (even if its content is unchanged) so the stored
+  `acl` stays current.
+
+Enabling or disabling `ENABLE_ACL` on an existing installation:
+
+- Enabling: documents are not all re-ingested at once. A document is
+  re-ingested on the next run when its resolved ACL differs from the stored
+  one, which includes any document that now resolves to a non-empty ACL (or to
+  `[acl_owner]`) but has no `acl` stored yet. A document that resolves to an
+  empty ACL and has no stored `acl` stays as it is; it is private either way.
+- Disabling: new and updated documents are stored without `acl`. Values
+  already stored are not removed until the document is re-ingested because its
+  content changed.
 
 ```yaml
 sources: # holds the list of sources to ingest from (Connectors)
