@@ -530,7 +530,7 @@ class IngestionJob(ABC):
             if self.acl_enabled:
                 metadata["acl"] = acl_list
 
-            excluded_keys = ["acl"] if self.acl_enabled else []
+            excluded_keys = ["acl"]
             doc = Document(
                 text=raw_content,
                 metadata=metadata,

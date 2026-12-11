@@ -838,7 +838,7 @@ class TestIngestionJobACL:
         job.vector_manager.insert_documents.assert_called_once()
 
     @patch("tasks.base.Document")
-    def test_acl_disabled_skips_get_acl_list_and_omits_acl_key(self, mock_document, base_config):
+    def test_acl_disabled_skips_get_acl_list_omits_acl_key_and_still_excludes_it(self, mock_document, base_config):
         item = IngestionItem(id="item-1", source_ref="src")
         job = DummyIngestionJob(base_config, items=[item], content_by_id={"item-1": "content"})
         job.acl_enabled = False
@@ -852,8 +852,8 @@ class TestIngestionJobACL:
         job.get_acl_list.assert_not_called()
         _, kwargs = mock_document.call_args
         assert "acl" not in kwargs["metadata"]
-        assert kwargs["excluded_llm_metadata_keys"] == []
-        assert kwargs["excluded_embed_metadata_keys"] == []
+        assert kwargs["excluded_llm_metadata_keys"] == ["acl"]
+        assert kwargs["excluded_embed_metadata_keys"] == ["acl"]
 
     @patch("tasks.base.Document")
     def test_acl_enabled_stores_acl_and_excludes_from_llm_and_embed(self, mock_document, base_config):
