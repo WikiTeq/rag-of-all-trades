@@ -1,0 +1,40 @@
+{
+  "description": "Hand-authored evaluation set for the ROAT Ragas trial (MAIT-242). Questions and reference answers were written by hand from the frozen snapshots in corpus/. Sample size 8 (2 per page) is the smallest set that still shows per-page retrieval differences and keeps judge cost low.",
+  "corpus": {
+    "license": "CC BY-SA 4.0 (Wikipedia text)",
+    "access_date": "2026-11-22",
+    "pages": [
+      {"file": "retrieval_augmented_generation.md", "title": "Retrieval-augmented generation", "url": "https://en.wikipedia.org/wiki/Retrieval-augmented_generation", "revision_id": 1386843769, "revision_timestamp": "2026-11-20T23:57:08Z", "sha256": "0993b40c10de5be7a33d13ea6105af81b9d5ac5d33fc0f77883f26cccb1811ab"},
+      {"file": "okapi_bm25.md", "title": "Okapi BM25", "url": "https://en.wikipedia.org/wiki/Okapi_BM25", "revision_id": 1383710681, "revision_timestamp": "2026-11-04T08:48:03Z", "sha256": "861a82ccbf95981a2ff7a1c2285a2326cd13bfd72394239d9c40d971182c70de"},
+      {"file": "vector_database.md", "title": "Vector database", "url": "https://en.wikipedia.org/wiki/Vector_database", "revision_id": 1384354448, "revision_timestamp": "2026-11-07T21:34:02Z", "sha256": "281f60d7db68f1961a2057c03bda95d6045957e692e3a1c71726b10dac162856"},
+      {"file": "tf_idf.md", "title": "Tf–idf", "url": "https://en.wikipedia.org/wiki/Tf%E2%80%93idf", "revision_id": 1381781093, "revision_timestamp": "2026-10-24T19:45:32Z", "sha256": "4d98a44488cb155f26e1fe94fcbdafb77667da83c0f46934fcc2c11950a91535"}
+    ],
+    "extraction": "MediaWiki API action=query prop=extracts explaintext=1; a '# <title>' heading was prepended; no other edits."
+  },
+  "samples": [
+    {"id": "rag-1", "source_file": "retrieval_augmented_generation.md",
+     "question": "What problem does retrieval-augmented generation address for large language models?",
+     "reference": "It lets an LLM retrieve and use new information from external data sources, such as domain-specific or updated documents that were not in its training data, which helps reduce hallucinations and the need to retrain the model."},
+    {"id": "rag-2", "source_file": "retrieval_augmented_generation.md",
+     "question": "Why can hybrid search help a RAG system?",
+     "reference": "Vector (semantic) search can miss key facts needed to answer a question, so a traditional full-text search is run too and its results are combined with the vector results, using scoring or reranking, before the text is given to the language model."},
+    {"id": "bm25-1", "source_file": "okapi_bm25.md",
+     "question": "What is Okapi BM25 used for and where does its name come from?",
+     "reference": "BM25 is a ranking function that search engines use to estimate how relevant documents are to a search query. Its full name comes from the Okapi information retrieval system, built at City University in London in the 1980s and 1990s, that first used it."},
+    {"id": "bm25-2", "source_file": "okapi_bm25.md",
+     "question": "Which free parameters does BM25 have and what are their usual values?",
+     "reference": "BM25 has the free parameters k1 and b. Without advanced optimization, k1 is usually chosen in the range 1.2 to 2.0 and b is 0.75."},
+    {"id": "vdb-1", "source_file": "vector_database.md",
+     "question": "How is a vector database different from a traditional database?",
+     "reference": "A vector database stores and retrieves embeddings of data in vector space and typically uses approximate nearest neighbor algorithms to find semantically similar records, while traditional databases mainly look up records by exact match."},
+    {"id": "vdb-2", "source_file": "vector_database.md",
+     "question": "Which techniques are commonly used for similarity search on high-dimensional vectors?",
+     "reference": "Common techniques are Hierarchical Navigable Small World (HNSW) graphs, locality-sensitive hashing and sketching, product quantization, and inverted files. They can be combined, and HNSW-based implementations have been among the best performers in recent benchmarks."},
+    {"id": "tfidf-1", "source_file": "tf_idf.md",
+     "question": "What does tf–idf measure?",
+     "reference": "Tf–idf measures how important a word is to a document in a collection, adjusted for the fact that some words appear more often in general. A document is treated as a multiset of words without word order."},
+    {"id": "tfidf-2", "source_file": "tf_idf.md",
+     "question": "Who introduced inverse document frequency and when?",
+     "reference": "Karen Spärck Jones introduced inverse document frequency, as term specificity, in a 1972 paper."}
+  ]
+}
