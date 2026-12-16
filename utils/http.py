@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+from collections import deque
 from typing import Any
 
 import requests
@@ -31,11 +32,19 @@ class RetrySession:
     - Network errors: exponential backoff (2**attempt seconds)
     - HTTP 429: honours Retry-After header, falls back to exponential backoff
     - HTTP 5xx: retries up to max_retries times
+
+    ``max_requests_per_minute`` limits every HTTP attempt, retries and single-attempt POSTs
+    included, over a sliding 60-second window. The default is no limit. The limit applies to one
+    ``RetrySession`` instance: sessions or workers that share a token have separate budgets.
     """
 
-    def __init__(self, max_retries: int = 3, timeout: int = 30) -> None:
+    def __init__(self, max_retries: int = 3, timeout: int = 30, max_requests_per_minute: int | None = None) -> None:
+        if max_requests_per_minute is not None and max_requests_per_minute <= 0:
+            raise ValueError("max_requests_per_minute must be positive")
         self.max_retries = max_retries
         self.timeout = timeout
+        self.max_requests_per_minute = max_requests_per_minute
+        self._request_times: deque[float] = deque()
         self._session = requests.Session()
 
     def get(
@@ -54,6 +63,7 @@ class RetrySession:
     ) -> requests.Response:
         if retry:
             return self._request("POST", url, json=json, data=data, headers=headers)
+        self._throttle()
         return self._session.request("POST", url, json=json, data=data, headers=headers or {}, timeout=self.timeout)
 
     @staticmethod
@@ -66,6 +76,7 @@ class RetrySession:
         last_exc: Exception | None = None
 
         for attempt in range(self.max_retries + 1):
+            self._throttle()
             try:
                 resp = self._session.request(method, url, headers=headers, timeout=self.timeout, **kwargs)
             except requests.RequestException as exc:
@@ -81,6 +92,9 @@ class RetrySession:
                     )
                     time.sleep(wait)
                 continue
+
+            # A response arrived, so an earlier network error must not be raised after the loop.
+            last_exc = None
 
             if resp.status_code == 429:
                 if attempt < self.max_retries:
@@ -112,6 +126,23 @@ class RetrySession:
             raise last_exc
         assert resp is not None, "unreachable: no exception but also no response"
         return resp
+
+    def _throttle(self) -> None:
+        """Block until one more request fits in the per-minute limit, then count it."""
+        if self.max_requests_per_minute is None:
+            return
+        now = time.monotonic()
+        while self._request_times and now - self._request_times[0] >= 60:
+            self._request_times.popleft()
+        if len(self._request_times) >= self.max_requests_per_minute:
+            wait = 60 - (now - self._request_times[0])
+            logger.info(
+                "Rate limit of %d requests per minute reached, sleeping %.1fs", self.max_requests_per_minute, wait
+            )
+            time.sleep(max(wait, 0))
+            now = time.monotonic()
+            self._request_times.popleft()
+        self._request_times.append(now)
 
     def close(self) -> None:
         self._session.close()
