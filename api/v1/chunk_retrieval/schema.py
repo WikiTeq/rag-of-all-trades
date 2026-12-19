@@ -8,11 +8,16 @@ from utils.api import validate_similarity_cutoff
 
 _SAFE_NAME_PATTERN = re.compile(r"^[0-9a-zA-Z.\-_ ]+$")
 _SAFE_VALUE_PATTERN = re.compile(r"^[0-9a-zA-Z.\-_;,:?!\[\]=@() ]+$")
+# "_node_content" holds the full node JSON, including the acl list, so a text
+# filter on it would reveal ACL entries even though "acl" itself is rejected.
+_RESERVED_FILTER_NAMES = frozenset({"acl", "_node_content"})
 
 
 def _validate_name(v: str) -> str:
-    if not _SAFE_NAME_PATTERN.match(v):
+    if not _SAFE_NAME_PATTERN.fullmatch(v):
         raise ValueError("name contains invalid characters; allowed: 0-9 a-z A-Z . - _ space")
+    if v.lower() in _RESERVED_FILTER_NAMES:
+        raise ValueError(f"filtering on {v} is not allowed")
     return v
 
 
