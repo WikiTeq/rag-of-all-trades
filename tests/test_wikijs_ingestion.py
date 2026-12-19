@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import requests
 
 from tasks.helper_classes.ingestion_item import IngestionItem
-from tasks.wikijs_ingestion import WikiJsClient, WikiJsIngestionJob
+from tasks.wikijs_ingestion import WikiJsClient, WikiJsIngestionJob, WikiJsMetadataSchema
 from utils.graphql import GraphQLError
 
 
@@ -593,6 +593,18 @@ class TestWikiJsIngestionJob(unittest.TestCase):
         self.assertIn("2024", extra["updated_at"])
         self.assertEqual(extra["tags"], "public,docs")
         self.assertTrue(extra["is_published"])
+
+    def test_get_extra_metadata_matches_schema(self):
+        page = _make_page(7, "/eng/guide", "Guide", "2024-06-01T12:00:00.000Z", locale="fr", tags=["public", "docs"])
+        item = IngestionItem(id="wikijs:7", source_ref=page)
+
+        extra = self._make_job().get_extra_metadata(item=item, content="", metadata={})
+
+        self.assertEqual(
+            set(extra),
+            {"page_id", "path", "locale", "title", "url", "created_at", "updated_at", "tags", "is_published"},
+        )
+        self.assertEqual(WikiJsMetadataSchema.model_validate(extra).model_dump(), extra)
 
 
 if __name__ == "__main__":

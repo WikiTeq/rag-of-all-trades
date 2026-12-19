@@ -3,6 +3,8 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
 from utils.graphql import GraphQLError, graphql_request
@@ -101,6 +103,18 @@ query PageRender($id: Int!) {
             logger.error(f"Unexpected pages.single response shape for id={page_id}: {type(page)}")
             return {}
         return page
+
+
+class WikiJsMetadataSchema(BaseModel):
+    page_id: str = Field(description="Wiki.js page ID as a string")
+    path: str = Field(description="Page path in Wiki.js")
+    locale: str = Field(description="Page locale, empty when unavailable")
+    title: str = Field(description="Page title")
+    url: str = Field(description="Full URL of the Wiki.js page")
+    created_at: str = Field(description="Creation timestamp from Wiki.js, empty when unavailable")
+    updated_at: str = Field(description="Last update timestamp from Wiki.js, empty when unavailable")
+    tags: str = Field(description="Comma-separated tag names")
+    is_published: bool = Field(description="Whether the page is published")
 
 
 class WikiJsIngestionJob(IngestionJob):
@@ -261,14 +275,14 @@ class WikiJsIngestionJob(IngestionJob):
         data = item.source_ref
         raw_tags = data.get("tags") or []
         tags = [t for t in raw_tags if isinstance(t, str) and t]
-        return {
-            "page_id": str(data.get("id", "")),
-            "path": data.get("path", "") or "",
-            "locale": data.get("locale", "") or "",
-            "title": data.get("title", "") or "",
-            "url": f"{self._client.base_url}/{data.get('locale', '')}/{(data.get('path', '') or '').lstrip('/')}",
-            "created_at": str(data.get("createdAt", "") or ""),
-            "updated_at": str(data.get("updatedAt", "") or ""),
-            "tags": ",".join(tags),
-            "is_published": bool(data.get("isPublished", True)),
-        }
+        return WikiJsMetadataSchema(
+            page_id=str(data.get("id", "")),
+            path=data.get("path", "") or "",
+            locale=data.get("locale", "") or "",
+            title=data.get("title", "") or "",
+            url=f"{self._client.base_url}/{data.get('locale', '')}/{(data.get('path', '') or '').lstrip('/')}",
+            created_at=str(data.get("createdAt", "") or ""),
+            updated_at=str(data.get("updatedAt", "") or ""),
+            tags=",".join(tags),
+            is_published=bool(data.get("isPublished", True)),
+        ).model_dump()
