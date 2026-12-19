@@ -1,0 +1,53 @@
+# Opt-in Ragas evaluation. Layer it on top of the ROAT stack, see evaluation/ragas/README.md.
+
+# A separate project has its own containers and database volumes.
+name: ragas-eval
+
+# The eval stack always uses its own database and Redis, even if .env points elsewhere.
+x-local-services: &local-services
+  DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  REDIS_URL: redis://redis:6379/0
+
+services:
+  api:
+    environment:
+      <<: *local-services
+      ENABLE_RATE_LIMIT: "false"
+    volumes:
+      - ./evaluation/ragas/config.eval.yaml:/app/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 60
+      timeout: 5s
+
+  celery_worker:
+    environment:
+      <<: *local-services
+    volumes:
+      - ./evaluation/ragas/config.eval.yaml:/app/config.yaml:ro
+      - ./evaluation/ragas/corpus:/data/ragas_eval_corpus:ro
+
+  eval:
+    profiles: ["eval"]
+    build:
+      context: .
+      dockerfile: evaluation/ragas/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    # Pass only what the harness reads. Do not give it the whole .env.
+    environment:
+      ROAT_URL: http://api:8000
+      ROAT_COMMIT: ${ROAT_COMMIT:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      OPENROUTER_API_BASE: ${OPENROUTER_API_BASE:-https://openrouter.ai/api/v1}
+      API_KEY: ${API_KEY:-}
+      JUDGE_MODEL: ${JUDGE_MODEL:-openai/gpt-4o-mini}
+      PYTHONDONTWRITEBYTECODE: "1"
+    user: "${EVAL_UID:-1000}:${EVAL_GID:-1000}"
+    volumes:
+      - ./evaluation/ragas:/eval
+    command: ["python", "run_eval.py"]

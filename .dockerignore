@@ -38,3 +38,5 @@ env/
 *.pem
 *.key
 *.crt
+# Opt-in evaluation harness, mounted by compose.eval.yml
+evaluation/

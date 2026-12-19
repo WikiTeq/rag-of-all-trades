@@ -1,0 +1,30 @@
+# ROAT config for the evaluation stack only. compose.eval.yml mounts it as config.yaml.
+# It holds no secrets. Result files record its content.
+sources:
+  - type: "directory"
+    name: "ragas_eval"
+    config:
+      path: "/data/ragas_eval_corpus"
+      recursive: false
+      required_exts: "md"
+      schedules: "86400"
+
+embedding:
+  provider: local
+  model_config: sentence-transformers/all-mpnet-base-v2
+  embedding_dim: 768
+
+inference:
+  provider: openrouter
+  model_config: nvidia/nemotron-3-ultra-550b-a55b:free
+
+vector_store:
+  table_name: embeddings
+  hybrid_search: true
+  chunk_size: 512
+  chunk_overlap: 50
+  hnsw:
+    hnsw_m: 16
+    hnsw_ef_construction: 64
+    hnsw_ef_search: 40
+    hnsw_dist_method: vector_cosine_ops

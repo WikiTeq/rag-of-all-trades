@@ -1,0 +1,7 @@
+ragas==0.4.4
+# ragas imports it; the project is being retired, so a newer release can break the import.
+langchain-community==0.4.2
+openai==3.3.0
+httpx==0.28.1
+python-dotenv==1.2.4
+pytest==9.2.0
