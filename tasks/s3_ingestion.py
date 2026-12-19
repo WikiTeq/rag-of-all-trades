@@ -19,6 +19,8 @@ class S3MetadataSchema(BaseModel):
 
 
 class S3IngestionJob(IngestionJob):
+    metadata_schemas = (S3MetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "s3"

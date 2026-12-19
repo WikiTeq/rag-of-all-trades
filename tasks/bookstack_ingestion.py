@@ -77,6 +77,8 @@ class BookStackIngestionJob(IngestionJob):
 
     VALID_ITEM_TYPES = {"shelves", "books", "chapters", "pages"}
 
+    metadata_schemas = (BookStackMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "bookstack"

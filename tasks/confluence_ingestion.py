@@ -68,6 +68,8 @@ class ConfluenceIngestionJob(IngestionJob):
         - config.max_pages: Maximum pages to load (default 50)
     """
 
+    metadata_schemas = (ConfluenceMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "confluence"

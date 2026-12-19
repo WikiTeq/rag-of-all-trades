@@ -84,6 +84,8 @@ class BoxIngestionJob(IngestionJob):
             - config.metadata_query_params: Metadata query params as "key=value,key2=value2" (optional)
     """
 
+    metadata_schemas = (BoxMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "box"

@@ -77,6 +77,8 @@ class SharePointIngestionJob(IngestionJob):
     checksum of every page, so each page is ingested once more.
     """
 
+    metadata_schemas = (SharePointMetadataSchema,)
+
     DEFAULT_MAX_VIDEO_MB = 500
     PAGE_VIDEOS_CHECKSUM_PREFIX = "videos:"
 

@@ -51,6 +51,8 @@ class SlackIngestionJob(IngestionJob):
         - channel_types is only meaningful with channel_patterns
     """
 
+    metadata_schemas = (SlackMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "slack"

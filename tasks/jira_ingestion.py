@@ -52,6 +52,8 @@ class JiraIngestionJob(IngestionJob):
         - config.schedules: Celery schedule in seconds (optional)
     """
 
+    metadata_schemas = (JiraMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "jira"

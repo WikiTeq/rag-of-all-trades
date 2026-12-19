@@ -74,6 +74,8 @@ class DirectoryConnectorConfig(BaseModel):
 class DirectoryIngestionJob(IngestionJob):
     """Ingest files from a local directory using LlamaIndex SimpleDirectoryReader."""
 
+    metadata_schemas = (DirectoryMetadataSchema,)
+
     @property
     def source_type(self) -> str:
         return "directory"

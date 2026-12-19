@@ -50,6 +50,8 @@ class NotionIngestionJob(IngestionJob):
     databases in the workspace are ingested (load-all mode).
     """
 
+    metadata_schemas = (NotionMetadataSchema,)
+
     LOAD_MODE_ALL = "all"
     LOAD_MODE_SELECTIVE = "selective"
 

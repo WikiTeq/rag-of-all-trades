@@ -121,6 +121,8 @@ class GitBookIngestionJob(IngestionJob):
           string or list); if omitted, all spaces accessible to the token are ingested
     """
 
+    metadata_schemas = (GitBookMetadataSchema,)
+
     # The API prepends a YAML block (for example the page description) to the Markdown.
     _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 

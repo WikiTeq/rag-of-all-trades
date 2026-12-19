@@ -45,6 +45,8 @@ class OneDriveIngestionJob(IngestionJob):
     stored as metadata only, refreshed on every re-ingest.
     """
 
+    metadata_schemas = (OneDriveMetadataSchema,)
+
     DEFAULT_MAX_FILE_SIZE_MB = 50
 
     @property
