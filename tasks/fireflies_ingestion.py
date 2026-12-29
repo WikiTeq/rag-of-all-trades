@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 # Local imports
 from tasks.base import IngestionJob
 from tasks.helper_classes.ingestion_item import IngestionItem
@@ -62,6 +64,21 @@ query Transcripts(
   }
 }
 """
+
+
+class FirefliesMetadataSchema(BaseModel):
+    title: str | None = Field(default=None, description="Meeting title")
+    host_email: str | None = Field(default=None, description="Email of the meeting host")
+    organizer_email: str | None = Field(default=None, description="Email of the meeting organizer")
+    participants: str | None = Field(default=None, description="Comma-separated participant emails")
+    date: str | None = Field(default=None, description="Meeting date and time")
+    transcript_url: str | None = Field(default=None, description="Fireflies link to the transcript")
+    duration: int | float | None = Field(default=None, description="Meeting duration in seconds")
+    meeting_link: str | None = Field(default=None, description="Link to the meeting")
+    speakers: str | None = Field(default=None, description="Comma-separated speaker names")
+    keywords: str | list[str] | None = Field(default=None, description="Summary keywords")
+    gist: str | None = Field(default=None, description="Summary gist")
+    action_items: str | list[str] | None = Field(default=None, description="Summary action items")
 
 
 class FirefliesIngestionJob(IngestionJob):
@@ -216,22 +233,20 @@ class FirefliesIngestionJob(IngestionJob):
         participants = transcript.get("participants") or []
         last_modified = item.last_modified
 
-        extra = {
-            "title": transcript.get("title"),
-            "host_email": transcript.get("host_email"),
-            "organizer_email": transcript.get("organizer_email"),
-            "participants": ", ".join(participants) if participants else None,
-            "date": str(last_modified) if last_modified else None,
-            "transcript_url": transcript.get("transcript_url"),
-            "duration": transcript.get("duration"),
-            "meeting_link": transcript.get("meeting_link"),
-            "speakers": ", ".join(speaker_names) if speaker_names else None,
-            "keywords": summary.get("keywords"),
-            "gist": summary.get("gist"),
-            "action_items": summary.get("action_items"),
-        }
-
-        return {k: v for k, v in extra.items() if v is not None}
+        return FirefliesMetadataSchema(
+            title=transcript.get("title"),
+            host_email=transcript.get("host_email"),
+            organizer_email=transcript.get("organizer_email"),
+            participants=", ".join(participants) if participants else None,
+            date=str(last_modified) if last_modified else None,
+            transcript_url=transcript.get("transcript_url"),
+            duration=transcript.get("duration"),
+            meeting_link=transcript.get("meeting_link"),
+            speakers=", ".join(speaker_names) if speaker_names else None,
+            keywords=summary.get("keywords"),
+            gist=summary.get("gist"),
+            action_items=summary.get("action_items"),
+        ).model_dump(exclude_none=True)
 
     def _build_transcript_from_sentences(self, sentences: list[dict[str, Any]]) -> str:
         lines = []

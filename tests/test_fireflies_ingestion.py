@@ -2,7 +2,7 @@ import unittest
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
-from tasks.fireflies_ingestion import FirefliesIngestionJob, _format_timestamp
+from tasks.fireflies_ingestion import FirefliesIngestionJob, FirefliesMetadataSchema, _format_timestamp
 from tasks.helper_classes.ingestion_item import IngestionItem
 
 # ---------------------------------------------------------------------------
@@ -288,6 +288,38 @@ class TestFirefliesGetDocumentMetadata(unittest.TestCase):
 
         meta = job.get_extra_metadata(item, "", {})
         self.assertNotIn("meeting_link", meta)
+
+    def test_extra_metadata_validates_against_schema(self):
+        t = _make_transcript()
+        job = _make_job()
+        item = IngestionItem(id=t["id"], source_ref=t["transcript_url"], last_modified=TRANSCRIPT_DATE_DT)
+        item._metadata_cache.update(t)
+
+        meta = job.get_extra_metadata(item, "", {})
+        self.assertEqual(FirefliesMetadataSchema.model_validate(meta).model_dump(exclude_none=True), meta)
+
+    def test_empty_transcript_produces_empty_metadata(self):
+        t = {
+            "id": "abc123",
+            "title": None,
+            "host_email": None,
+            "organizer_email": None,
+            "participants": [],
+            "date": None,
+            "duration": None,
+            "transcript_url": None,
+            "meeting_link": None,
+            "speakers": [],
+            "summary": {"keywords": None, "gist": None, "action_items": None},
+            "sentences": [],
+        }
+        job = _make_job()
+        item = IngestionItem(id=t["id"], source_ref=t["transcript_url"])
+        item._metadata_cache.update(t)
+
+        meta = job.get_extra_metadata(item, "", {})
+        self.assertEqual(meta, {})
+        self.assertEqual(FirefliesMetadataSchema.model_validate(meta).model_dump(exclude_none=True), meta)
 
 
 class TestFormatTimestamp(unittest.TestCase):
