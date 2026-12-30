@@ -303,6 +303,9 @@ class TestIMAPGetRawContent(unittest.TestCase):
         self.assertEqual(item._metadata_cache["subject"], "Cached Subject")
         self.assertEqual(item._metadata_cache["message_id"], "<cache@test.com>")
         self.assertEqual(item._metadata_cache["mailbox"], "INBOX")
+        meta = job.get_extra_metadata(item, "", {})
+        self.assertEqual(meta["from"], "sender@example.com")
+        self.assertNotIn("from_", meta)
 
     def test_cc_bcc_included_in_content_and_cache(self):
         job = _make_job(mailboxes="INBOX")
@@ -469,19 +472,36 @@ class TestIMAPGetExtraMetadata(unittest.TestCase):
             }
         )
         meta = job.get_extra_metadata(item, "", {})
-        self.assertEqual(meta["subject"], "Test")
-        self.assertEqual(meta["from"], "a@b.com")
-        self.assertEqual(meta["cc"], "cc@b.com")
-        self.assertEqual(meta["bcc"], "bcc@b.com")
-        self.assertEqual(meta["mailbox"], "INBOX")
-        self.assertEqual(meta["message_id"], "<x@y>")
+        self.assertEqual(
+            meta,
+            {
+                "subject": "Test",
+                "from": "a@b.com",
+                "to": "c@d.com",
+                "cc": "cc@b.com",
+                "bcc": "bcc@b.com",
+                "date": "Mon, 1 Jan 2024",
+                "mailbox": "INBOX",
+                "message_id": "<x@y>",
+            },
+        )
 
-    def test_cc_bcc_default_to_empty_string(self):
+    def test_missing_headers_default_to_empty_strings_with_mailbox_from_source(self):
         job = _make_job()
-        item = IngestionItem(id="imap:test:1", source_ref={"mailbox": "INBOX", "uid": b"1"})
-        meta = job.get_extra_metadata(item, "", {})
-        self.assertEqual(meta["cc"], "")
-        self.assertEqual(meta["bcc"], "")
+        item = IngestionItem(id="imap:test:1", source_ref={"mailbox": "Archive", "uid": b"1"})
+        self.assertEqual(
+            job.get_extra_metadata(item, "", {}),
+            {
+                "subject": "",
+                "from": "",
+                "to": "",
+                "cc": "",
+                "bcc": "",
+                "date": "",
+                "mailbox": "Archive",
+                "message_id": "",
+            },
+        )
 
     def test_does_not_overwrite_reserved_keys(self):
         job = _make_job()
